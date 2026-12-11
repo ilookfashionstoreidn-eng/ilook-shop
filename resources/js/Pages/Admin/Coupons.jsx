@@ -6,18 +6,52 @@ import {
     Edit,
     Trash2,
     Tag,
-    X,
     Calendar,
     CheckCircle,
     XCircle,
     AlertCircle,
     Ticket,
 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { NativeSelect } from '@/Components/ui/native-select';
+import { Checkbox } from '@/Components/ui/checkbox';
+import { Badge } from '@/Components/ui/badge';
+import { Card, CardContent } from '@/Components/ui/card';
+import { Alert, AlertDescription } from '@/Components/ui/alert';
+import {
+    Table,
+    TableHeader,
+    TableBody,
+    TableRow,
+    TableHead,
+    TableCell,
+} from '@/Components/ui/table';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+} from '@/Components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogCancel,
+    AlertDialogAction,
+} from '@/Components/ui/alert-dialog';
 
 export default function Coupons({ coupons }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editMode, setEditMode] = useState(false);
     const [currentCouponId, setCurrentCouponId] = useState(null);
+    const [couponToDelete, setCouponToDelete] = useState(null);
 
     const { data, setData, post, put, delete: destroy, errors, reset, processing } = useForm({
         code: '',
@@ -98,9 +132,14 @@ export default function Coupons({ coupons }) {
     };
 
     const handleDeleteCoupon = (id) => {
-        if (confirm('Apakah Anda yakin ingin menghapus kupon diskon ini?')) {
-            destroy(route('admin.coupons.destroy', id));
+        setCouponToDelete(id);
+    };
+
+    const confirmDeleteCoupon = () => {
+        if (couponToDelete !== null) {
+            destroy(route('admin.coupons.destroy', couponToDelete));
         }
+        setCouponToDelete(null);
     };
 
     return (
@@ -111,283 +150,291 @@ export default function Coupons({ coupons }) {
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-2 font-outfit">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
                             <Ticket className="w-6 h-6 text-emerald-600" />
                             Manajemen Kupon Diskon
                         </h1>
-                        <p className="text-gray-500 text-sm mt-0.5">Kelola kupon potongan belanja untuk pembeli, baik berupa persentase maupun nominal potongan langsung.</p>
+                        <p className="text-muted-foreground text-sm mt-0.5">Kelola kupon potongan belanja untuk pembeli, baik berupa persentase maupun nominal potongan langsung.</p>
                     </div>
-                    <button
-                        onClick={openCreateModal}
-                        className="flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-all shadow-md"
-                    >
-                        <Plus className="w-4.5 h-4.5" />
+                    <Button onClick={openCreateModal}>
+                        <Plus />
                         <span>Tambah Kupon Baru</span>
-                    </button>
+                    </Button>
                 </div>
 
                 {/* Coupons Table Card */}
-                <div className="admin-card p-6 flex flex-col gap-5 bg-white border border-gray-100 rounded-2xl shadow-sm">
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-100 text-sm text-left">
-                            <thead>
-                                <tr className="text-gray-400 font-bold uppercase tracking-wider text-xs">
-                                    <th className="pb-3 px-4">Kode Kupon</th>
-                                    <th className="pb-3 px-4">Tipe Diskon</th>
-                                    <th className="pb-3 px-4">Nilai Diskon</th>
-                                    <th className="pb-3 px-4">Minimal Belanja</th>
-                                    <th className="pb-3 px-4">Pemakaian</th>
-                                    <th className="pb-3 px-4">Kedaluwarsa</th>
-                                    <th className="pb-3 px-4 text-center">Status</th>
-                                    <th className="pb-3 px-4 text-right">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-50 text-gray-700">
+                <Card>
+                    <CardContent className="p-0">
+                        <Table>
+                            <TableHeader>
+                                <TableRow className="hover:bg-transparent">
+                                    <TableHead className="px-4 uppercase tracking-wider">Kode Kupon</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider">Tipe Diskon</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider">Nilai Diskon</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider">Minimal Belanja</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider">Pemakaian</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider">Kedaluwarsa</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider text-center">Status</TableHead>
+                                    <TableHead className="px-4 uppercase tracking-wider text-right">Aksi</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
                                 {coupons.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="8" className="text-center py-10 text-gray-400 font-medium">
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableCell colSpan="8" className="text-center py-10 text-muted-foreground font-medium">
                                             Belum ada kupon diskon terdaftar. Klik "Tambah Kupon Baru" untuk membuat.
-                                        </td>
-                                    </tr>
+                                        </TableCell>
+                                    </TableRow>
                                 ) : (
                                     coupons.map((coupon) => (
-                                        <tr key={coupon.id} className="hover:bg-gray-50/50 transition-colors">
-                                            <td className="py-4 px-4 font-mono font-bold text-gray-900 tracking-wider">
+                                        <TableRow key={coupon.id}>
+                                            <TableCell className="px-4 font-mono font-bold text-foreground tracking-wider">
                                                 {coupon.code}
-                                            </td>
-                                            <td className="py-4 px-4">
-                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                                    coupon.type === 'percentage' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'
-                                                }`}>
+                                            </TableCell>
+                                            <TableCell className="px-4">
+                                                <Badge variant={coupon.type === 'percentage' ? 'indigo' : 'warning'}>
                                                     {coupon.type === 'percentage' ? 'Persentase' : 'Potongan Tetap'}
-                                                </span>
-                                            </td>
-                                            <td className="py-4 px-4 font-semibold text-gray-800">
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="px-4 font-semibold text-foreground">
                                                 {coupon.type === 'percentage' ? `${coupon.value}%` : formatCurrency(coupon.value)}
-                                            </td>
-                                            <td className="py-4 px-4 text-gray-600 font-medium">
+                                            </TableCell>
+                                            <TableCell className="px-4 text-muted-foreground font-medium">
                                                 {formatCurrency(coupon.min_spend)}
-                                            </td>
-                                            <td className="py-4 px-4">
+                                            </TableCell>
+                                            <TableCell className="px-4">
                                                 <div className="flex flex-col">
-                                                    <span className="text-gray-800 font-semibold text-xs">
-                                                        {coupon.used_count} <span className="text-gray-400 font-normal">/ {coupon.usage_limit ?? '∞'}</span>
+                                                    <span className="text-foreground font-semibold text-xs">
+                                                        {coupon.used_count} <span className="text-muted-foreground font-normal">/ {coupon.usage_limit ?? '∞'}</span>
                                                     </span>
                                                     {coupon.usage_limit ? (
-                                                        <span className="text-[10px] text-gray-400 mt-0.5">
+                                                        <span className="text-[10px] text-muted-foreground mt-0.5">
                                                             {coupon.used_count >= coupon.usage_limit ? 'Penuh' : `${coupon.usage_limit - coupon.used_count} tersisa`}
                                                         </span>
                                                     ) : null}
                                                 </div>
-                                            </td>
-                                            <td className="py-4 px-4 text-gray-500 flex items-center gap-1.5 mt-1.5 border-0">
-                                                <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                                                <span>
-                                                    {coupon.expires_at 
-                                                        ? new Date(coupon.expires_at).toLocaleDateString('id-ID', {
-                                                            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
-                                                          }) 
-                                                        : 'Selamanya'
-                                                    }
-                                                </span>
-                                            </td>
-                                            <td className="py-4 px-4 text-center">
+                                            </TableCell>
+                                            <TableCell className="px-4 text-muted-foreground">
+                                                <div className="flex items-center gap-1.5">
+                                                    <Calendar className="w-3.5 h-3.5" />
+                                                    <span>
+                                                        {coupon.expires_at 
+                                                            ? new Date(coupon.expires_at).toLocaleDateString('id-ID', {
+                                                                day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                                                              }) 
+                                                            : 'Selamanya'
+                                                        }
+                                                    </span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="px-4 text-center">
                                                 {coupon.is_active ? (
-                                                    <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full text-xs font-bold">
-                                                        <CheckCircle className="w-3 h-3" />
+                                                    <Badge variant="success">
+                                                        <CheckCircle />
                                                         <span>Aktif</span>
-                                                    </span>
+                                                    </Badge>
                                                 ) : (
-                                                    <span className="inline-flex items-center gap-1 text-red-700 bg-red-50 px-2 py-0.5 rounded-full text-xs font-bold">
-                                                        <XCircle className="w-3 h-3" />
+                                                    <Badge variant="danger">
+                                                        <XCircle />
                                                         <span>Non-aktif</span>
-                                                    </span>
+                                                    </Badge>
                                                 )}
-                                            </td>
-                                            <td className="py-4 px-4 text-right">
+                                            </TableCell>
+                                            <TableCell className="px-4 text-right">
                                                 <div className="flex items-center justify-end gap-2">
-                                                    <button
+                                                    <Button
+                                                        variant="outline"
+                                                        size="icon"
+                                                        className="h-8 w-8"
                                                         onClick={() => openEditModal(coupon)}
-                                                        className="p-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-600 hover:text-gray-800 transition-all shadow-sm border border-gray-100"
                                                         title="Edit Kupon"
                                                     >
-                                                        <Edit className="w-3.5 h-3.5" />
-                                                    </button>
-                                                    <button
+                                                        <Edit className="!size-3.5" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="outline"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
                                                         onClick={() => handleDeleteCoupon(coupon.id)}
-                                                        className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 hover:text-red-700 transition-all shadow-sm border border-red-100"
                                                         title="Hapus Kupon"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
+                                                        <Trash2 className="!size-3.5" />
+                                                    </Button>
                                                 </div>
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     ))
                                 )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
             </div>
 
             {/* CREATE / EDIT MODAL */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    {/* Backdrop */}
-                    <div className="fixed inset-0 bg-black/35 backdrop-blur-sm" onClick={() => setIsModalOpen(false)} />
+            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Tag className="w-5 h-5 text-emerald-600" />
+                            <span>{editMode ? 'Edit Kupon Diskon' : 'Tambah Kupon Diskon Baru'}</span>
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">
+                            {editMode ? 'Edit Kupon Diskon' : 'Tambah Kupon Diskon Baru'}
+                        </DialogDescription>
+                    </DialogHeader>
 
-                    {/* Content */}
-                    <div className="relative w-full max-w-lg rounded-2xl border border-gray-100 bg-white p-6 shadow-2xl z-10 transition-all">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-4">
-                            <h2 className="text-lg font-bold text-gray-900 font-outfit flex items-center gap-2">
-                                <Tag className="w-5 h-5 text-emerald-600" />
-                                <span>{editMode ? 'Edit Kupon Diskon' : 'Tambah Kupon Diskon Baru'}</span>
-                            </h2>
-                            <button 
-                                onClick={() => setIsModalOpen(false)} 
-                                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-50 transition-colors"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                    {Object.keys(errors).length > 0 && (
+                        <Alert variant="destructive" className="py-2.5">
+                            <AlertCircle className="w-4 h-4" />
+                            <AlertDescription className="text-xs font-semibold">Silakan periksa kembali isian formulir Anda.</AlertDescription>
+                        </Alert>
+                    )}
+
+                    <form onSubmit={handleSaveCoupon} className="space-y-4 text-xs">
+                        {/* Code */}
+                        <div className="space-y-1.5">
+                            <Label htmlFor="coupon_code" className="text-xs uppercase tracking-wider">Kode Kupon</Label>
+                            <Input
+                                id="coupon_code"
+                                type="text"
+                                required
+                                placeholder="Contoh: PROMOAWALTAHUN"
+                                value={data.code}
+                                onChange={e => setData('code', e.target.value.toUpperCase())}
+                                className="font-mono font-bold uppercase tracking-wider"
+                            />
+                            {errors.code && <p className="text-destructive mt-1 font-semibold">{errors.code}</p>}
                         </div>
 
-                        {Object.keys(errors).length > 0 && (
-                            <div className="p-3 mb-4 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs flex items-center gap-2 font-semibold">
-                                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                                <div>Silakan periksa kembali isian formulir Anda.</div>
+                        <div className="grid grid-cols-2 gap-4">
+                            {/* Type */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="coupon_type" className="text-xs uppercase tracking-wider">Tipe Kupon</Label>
+                                <NativeSelect
+                                    id="coupon_type"
+                                    value={data.type}
+                                    onChange={e => setData('type', e.target.value)}
+                                >
+                                    <option value="percentage">Persentase (%)</option>
+                                    <option value="fixed">Potongan Flat (Rp)</option>
+                                </NativeSelect>
+                                {errors.type && <p className="text-destructive mt-1 font-semibold">{errors.type}</p>}
                             </div>
-                        )}
 
-                        <form onSubmit={handleSaveCoupon} className="space-y-4 text-xs">
-                            {/* Code */}
-                            <div className="space-y-1">
-                                <label className="font-semibold text-gray-700 uppercase tracking-wider">Kode Kupon</label>
-                                <input
-                                    type="text"
+                            {/* Value */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="coupon_value" className="text-xs uppercase tracking-wider">
+                                    {data.type === 'percentage' ? 'Nilai Persentase (%)' : 'Jumlah Potongan (Rp)'}
+                                </Label>
+                                <Input
+                                    id="coupon_value"
+                                    type="number"
                                     required
-                                    placeholder="Contoh: PROMOAWALTAHUN"
-                                    value={data.code}
-                                    onChange={e => setData('code', e.target.value.toUpperCase())}
-                                    className="w-full bg-white border border-gray-250 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-4 py-2.5 text-sm text-gray-800 font-mono font-bold uppercase tracking-wider"
+                                    min="0.01"
+                                    step="any"
+                                    placeholder={data.type === 'percentage' ? '10' : '50000'}
+                                    value={data.value}
+                                    onChange={e => setData('value', e.target.value)}
                                 />
-                                {errors.code && <p className="text-red-500 mt-1 font-semibold">{errors.code}</p>}
+                                {errors.value && <p className="text-destructive mt-1 font-semibold">{errors.value}</p>}
                             </div>
+                        </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                                {/* Type */}
-                                <div className="space-y-1">
-                                    <label className="font-semibold text-gray-700 uppercase tracking-wider">Tipe Kupon</label>
-                                    <select
-                                        value={data.type}
-                                        onChange={e => setData('type', e.target.value)}
-                                        className="w-full bg-white border border-gray-250 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-4 py-2.5 text-sm text-gray-850"
-                                    >
-                                        <option value="percentage">Persentase (%)</option>
-                                        <option value="fixed">Potongan Flat (Rp)</option>
-                                    </select>
-                                    {errors.type && <p className="text-red-500 mt-1 font-semibold">{errors.type}</p>}
-                                </div>
-
-                                {/* Value */}
-                                <div className="space-y-1">
-                                    <label className="font-semibold text-gray-700 uppercase tracking-wider">
-                                        {data.type === 'percentage' ? 'Nilai Persentase (%)' : 'Jumlah Potongan (Rp)'}
-                                    </label>
-                                    <input
-                                        type="number"
-                                        required
-                                        min="0.01"
-                                        step="any"
-                                        placeholder={data.type === 'percentage' ? '10' : '50000'}
-                                        value={data.value}
-                                        onChange={e => setData('value', e.target.value)}
-                                        className="w-full bg-white border border-gray-250 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-4 py-2.5 text-sm text-gray-800"
-                                    />
-                                    {errors.value && <p className="text-red-500 mt-1 font-semibold">{errors.value}</p>}
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                {/* Min Spend */}
-                                <div className="space-y-1">
-                                    <label className="font-semibold text-gray-700 uppercase tracking-wider">Minimal Belanja (Rp)</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        placeholder="0"
-                                        value={data.min_spend}
-                                        onChange={e => setData('min_spend', e.target.value)}
-                                        className="w-full bg-white border border-gray-250 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-4 py-2.5 text-sm text-gray-800"
-                                    />
-                                    {errors.min_spend && <p className="text-red-500 mt-1 font-semibold">{errors.min_spend}</p>}
-                                </div>
-
-                                {/* Usage Limit */}
-                                <div className="space-y-1">
-                                    <label className="font-semibold text-gray-700 uppercase tracking-wider">Batas Pemakaian</label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        placeholder="Tanpa batas"
-                                        value={data.usage_limit}
-                                        onChange={e => setData('usage_limit', e.target.value)}
-                                        className="w-full bg-white border border-gray-250 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-4 py-2.5 text-sm text-gray-800"
-                                    />
-                                    {errors.usage_limit && <p className="text-red-500 mt-1 font-semibold">{errors.usage_limit}</p>}
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                {/* Expires At */}
-                                <div className="space-y-1">
-                                    <label className="font-semibold text-gray-700 uppercase tracking-wider">Tanggal Kadaluarsa</label>
-                                    <input
-                                        type="datetime-local"
-                                        value={data.expires_at}
-                                        onChange={e => setData('expires_at', e.target.value)}
-                                        className="w-full bg-white border border-gray-250 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl px-4 py-2.5 text-sm text-gray-800 font-sans"
-                                    />
-                                    {errors.expires_at && <p className="text-red-500 mt-1 font-semibold">{errors.expires_at}</p>}
-                                </div>
-                            </div>
-
-                            {/* Status Active */}
-                            <div className="flex items-center gap-2 pt-2">
-                                <input
-                                    type="checkbox"
-                                    id="is_active"
-                                    checked={data.is_active}
-                                    onChange={e => setData('is_active', e.target.checked)}
-                                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-gray-300"
+                        <div className="grid grid-cols-2 gap-4">
+                            {/* Min Spend */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="coupon_min_spend" className="text-xs uppercase tracking-wider">Minimal Belanja (Rp)</Label>
+                                <Input
+                                    id="coupon_min_spend"
+                                    type="number"
+                                    min="0"
+                                    placeholder="0"
+                                    value={data.min_spend}
+                                    onChange={e => setData('min_spend', e.target.value)}
                                 />
-                                <label htmlFor="is_active" className="font-semibold text-gray-700 uppercase tracking-wider select-none cursor-pointer">
-                                    Kupon Aktif & Bisa Digunakan
-                                </label>
-                                {errors.is_active && <p className="text-red-500 mt-1 font-semibold">{errors.is_active}</p>}
+                                {errors.min_spend && <p className="text-destructive mt-1 font-semibold">{errors.min_spend}</p>}
                             </div>
 
-                            {/* Footer Buttons */}
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100 mt-6">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(false)}
-                                    className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-all"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="px-5 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-md transition-all disabled:opacity-50"
-                                >
-                                    {processing ? 'Menyimpan...' : 'Simpan Kupon'}
-                                </button>
+                            {/* Usage Limit */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="coupon_usage_limit" className="text-xs uppercase tracking-wider">Batas Pemakaian</Label>
+                                <Input
+                                    id="coupon_usage_limit"
+                                    type="number"
+                                    min="1"
+                                    placeholder="Tanpa batas"
+                                    value={data.usage_limit}
+                                    onChange={e => setData('usage_limit', e.target.value)}
+                                />
+                                {errors.usage_limit && <p className="text-destructive mt-1 font-semibold">{errors.usage_limit}</p>}
                             </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            {/* Expires At */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="coupon_expires_at" className="text-xs uppercase tracking-wider">Tanggal Kadaluarsa</Label>
+                                <Input
+                                    id="coupon_expires_at"
+                                    type="datetime-local"
+                                    value={data.expires_at}
+                                    onChange={e => setData('expires_at', e.target.value)}
+                                />
+                                {errors.expires_at && <p className="text-destructive mt-1 font-semibold">{errors.expires_at}</p>}
+                            </div>
+                        </div>
+
+                        {/* Status Active */}
+                        <div className="flex items-center gap-2 pt-2">
+                            <Checkbox
+                                id="is_active"
+                                checked={!!data.is_active}
+                                onCheckedChange={checked => setData('is_active', checked === true)}
+                            />
+                            <Label htmlFor="is_active" className="text-xs uppercase tracking-wider select-none cursor-pointer">
+                                Kupon Aktif & Bisa Digunakan
+                            </Label>
+                            {errors.is_active && <p className="text-destructive mt-1 font-semibold">{errors.is_active}</p>}
+                        </div>
+
+                        {/* Footer Buttons */}
+                        <DialogFooter className="pt-4 border-t mt-6">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setIsModalOpen(false)}
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={processing}
+                            >
+                                {processing ? 'Menyimpan...' : 'Simpan Kupon'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* DELETE CONFIRMATION */}
+            <AlertDialog open={couponToDelete !== null} onOpenChange={(open) => { if (!open) setCouponToDelete(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus Kupon</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Apakah Anda yakin ingin menghapus kupon diskon ini?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Batal</AlertDialogCancel>
+                        <AlertDialogAction variant="destructive" onClick={confirmDeleteCoupon}>
+                            Hapus
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AdminLayout>
     );
 }

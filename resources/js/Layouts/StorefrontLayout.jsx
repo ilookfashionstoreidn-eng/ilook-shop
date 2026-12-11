@@ -1,33 +1,129 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
-import { ShoppingBag, Search, User, LogOut, Lock, Menu, X, Heart, MessageSquare, Send, Minus, ChevronRight } from 'lucide-react';
+import {
+    ShoppingBag, Search, User, LogOut, Lock, Menu, X, Heart, MessageSquare, Send, Minus,
+    ChevronRight, ChevronDown, Home as HomeIcon, LayoutGrid, Package, ArrowRight,
+} from 'lucide-react';
 import axios from 'axios';
+import { cn } from '@/lib/utils';
+import { formatCurrency, FALLBACK_PRODUCT_IMAGE } from '@/lib/format';
+import { usePageVisible } from '@/hooks/useLowEndDevice';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import {
+    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/Components/ui/dialog';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/Components/ui/sheet';
+import {
+    DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
+    DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/Components/ui/dropdown-menu';
+import Container from '@/Components/storefront/Container';
+
+const PROMOS = [
+    'Gratis ongkir dengan minimal belanja Rp 500.000',
+    'Diskon 10% untuk member baru — kode ILOOKNEW',
+    'Click & Collect — belanja online, ambil di toko',
+    'Pengiriman ekspres — estimasi 1–2 hari sampai',
+];
+
+const CHAT_TEMPLATES = [
+    'Apakah produk ini ready?',
+    'Berapa lama estimasi pengiriman?',
+    'Apakah ada promo aktif?',
+    'Bisa kirim hari ini?',
+];
+
+const TRENDING = ['Blouse', 'Linen Dress', 'Knitwear', 'Oversized Pants', 'Kemeja Pria'];
+const POPULAR_CATEGORIES = [
+    { name: 'Kasual & Santai', slug: '' },
+    { name: 'Koleksi Dress', slug: 'dress' },
+    { name: 'Pakaian Pria', slug: 'pakaian-pria' },
+];
+
+// Chat polling: fast only while the chat window is open; slow background
+// check for the unread badge otherwise; paused entirely in hidden tabs.
+const CHAT_POLL_OPEN_MS = 4000;
+const CHAT_POLL_IDLE_MS = 30000;
+
+function Wordmark({ className }) {
+    return (
+        <span className={cn('select-none text-[22px] font-semibold uppercase tracking-[0.32em] text-foreground md:text-2xl', className)}>
+            iLook<span className="text-brand">.</span>
+        </span>
+    );
+}
+
+function AnnouncementBar() {
+    const [idx, setIdx] = useState(0);
+    const visible = usePageVisible();
+
+    useEffect(() => {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (!visible || reduce) return;
+        const id = setInterval(() => setIdx((i) => (i + 1) % PROMOS.length), 5000);
+        return () => clearInterval(id);
+    }, [visible]);
+
+    return (
+        <div className="bg-primary text-primary-foreground">
+            <Container className="flex h-8 items-center justify-center">
+                <p key={idx} className="truncate text-[11px] font-medium tracking-[0.12em] animate-in fade-in duration-500">
+                    {PROMOS[idx]}
+                </p>
+            </Container>
+        </div>
+    );
+}
+
+function FooterColumn({ title, children }) {
+    return (
+        <>
+            {/* Mobile: collapsible (native <details>, zero JS) */}
+            <details className="group border-b py-4 md:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold uppercase tracking-[0.18em] text-foreground [&::-webkit-details-marker]:hidden">
+                    {title}
+                    <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="pt-4">{children}</div>
+            </details>
+            {/* Desktop: always open */}
+            <div className="hidden md:block">
+                <h3 className="mb-5 text-xs font-semibold uppercase tracking-[0.18em] text-foreground">{title}</h3>
+                {children}
+            </div>
+        </>
+    );
+}
+
+function FooterLinks({ items }) {
+    return (
+        <ul className="space-y-3 text-sm">
+            {items.map((label) => (
+                <li key={label}>
+                    <a href="#" className="text-muted-foreground transition-colors hover:text-foreground">
+                        {label}
+                    </a>
+                </li>
+            ))}
+        </ul>
+    );
+}
 
 export default function StorefrontLayout({ children }) {
-    const { auth, flash = {}, flashSale, navCategories = [] } = usePage().props;
+    const { auth, flash = {}, navCategories = [] } = usePage().props;
     const isHomePage = route().current('storefront.home');
+    const categoryParam = route().params?.category;
+    const pageVisible = usePageVisible();
+
     const [cartCount, setCartCount] = useState(0);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [showSearch, setShowSearch] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const [showProfileMenu, setShowProfileMenu] = useState(false);
+    const searchInputRef = useRef(null);
 
-    // Dynamic Promo Slider
-    const promos = [
-        "GRATIS ONGKIR DENGAN MINIMAL BELANJA RP 500.000",
-        "DAPATKAN DISKON 10% UNTUK MEMBER BARU DENGAN KODE: ILOOKNEW",
-        "LAYANAN CLICK & COLLECT - BELANJA ONLINE & AMBIL DI TOKO",
-        "PENGIRIMAN EKSPRES - ESTIMASI 1-2 HARI SAMPAI"
-    ];
-    const [promoIdx, setPromoIdx] = useState(0);
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setPromoIdx(prev => (prev + 1) % promos.length);
-        }, 5000);
-        return () => clearInterval(interval);
-    }, []);
-
-    // Global Chat Widget States
+    // Chat widget state
     const [isChatOpen, setIsChatOpen] = useState(false);
     const [chatMessages, setChatMessages] = useState([]);
     const [newMessage, setNewMessage] = useState('');
@@ -37,113 +133,91 @@ export default function StorefrontLayout({ children }) {
     const [showChatTemplates, setShowChatTemplates] = useState(true);
     const [chatProductContext, setChatProductContext] = useState(null);
 
-    const chatTemplates = [
-        "Apakah produk ini ready?",
-        "Berapa lama estimasi pengiriman?",
-        "Apakah ada promo aktif?",
-        "Bisa kirim hari ini?",
-    ];
+    // Apply the storefront theme to <html> so portalled overlays share it.
+    useEffect(() => {
+        const root = document.documentElement;
+        root.classList.add('theme-storefront');
+        return () => root.classList.remove('theme-storefront');
+    }, []);
 
-    const FALLBACK_IMG = 'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=800&auto=format&fit=crop&q=60';
-
-    const formatCurrency = (val) => {
-        return new Intl.NumberFormat('id-ID', {
-            style: 'currency',
-            currency: 'IDR',
-            minimumFractionDigits: 0
-        }).format(val);
+    const scrollChatToBottom = (delay = 50) => {
+        setTimeout(() => {
+            const chatBody = document.getElementById('chat-body');
+            if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
+        }, delay);
     };
 
-    // Fetch chat messages
-    const fetchChatMessages = (isFirstLoad = false) => {
+    const markChatAsRead = useCallback(() => {
+        if (!auth?.user) return;
+        axios.post('/api/chats/read')
+            .then(() => setChatUnreadCount(0))
+            .catch((err) => console.error('Error marking as read:', err));
+    }, [auth?.user]);
+
+    const fetchChatMessages = useCallback(() => {
         if (!auth?.user) return;
         axios.get('/api/chats/messages')
-            .then(res => {
+            .then((res) => {
                 if (res.data.success) {
                     setChatMessages(res.data.messages);
-                    
-                    // Count unread
-                    const unread = res.data.messages.filter(m => m.sender_id !== auth.user.id && !m.is_read).length;
+                    const unread = res.data.messages.filter((m) => m.sender_id !== auth.user.id && !m.is_read).length;
                     setChatUnreadCount(unread);
-
                     if (isChatOpen && unread > 0) {
                         markChatAsRead();
                     }
                 }
             })
-            .catch(err => console.error('Error fetching messages:', err));
-    };
+            .catch((err) => console.error('Error fetching messages:', err));
+    }, [auth?.user, isChatOpen, markChatAsRead]);
 
-    // Mark as read
-    const markChatAsRead = () => {
-        if (!auth?.user) return;
-        axios.post('/api/chats/read')
-            .then(() => {
-                setChatUnreadCount(0);
+    const sendChat = (message) => {
+        if (!message.trim() || !auth?.user) return Promise.resolve(false);
+        return axios.post('/api/chats/messages', {
+            message,
+            product_id: chatProductContext?.id || null,
+        })
+            .then((res) => {
+                if (res.data.success) {
+                    setChatMessages((prev) => [...prev, res.data.message]);
+                    scrollChatToBottom();
+                    return true;
+                }
+                return false;
             })
-            .catch(err => console.error('Error marking as read:', err));
+            .catch((err) => {
+                console.error('Error sending message:', err);
+                return false;
+            });
     };
 
-    // Send chat message
     const handleSendChatMessage = (e) => {
         e.preventDefault();
-        if (!newMessage.trim() || !auth?.user) return;
-
-        const payload = {
-            message: newMessage,
-            product_id: chatProductContext?.id || null
-        };
-
-        axios.post('/api/chats/messages', payload)
-            .then(res => {
-                if (res.data.success) {
-                    setChatMessages(prev => [...prev, res.data.message]);
-                    setNewMessage('');
-                    // Scroll to bottom
-                    setTimeout(() => {
-                        const chatBody = document.getElementById('chat-body');
-                        if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
-                    }, 50);
-                }
-            })
-            .catch(err => console.error('Error sending message:', err));
+        sendChat(newMessage).then((ok) => ok && setNewMessage(''));
     };
 
-    // Polling effect
+    // Polling — adaptive (see CHAT_POLL_* above).
     useEffect(() => {
-        if (auth?.user) {
-            // Initial load
-            fetchChatMessages(true);
+        if (!auth?.user || !pageVisible) return;
+        fetchChatMessages();
+        const delay = isChatOpen && !isChatMinimized ? CHAT_POLL_OPEN_MS : CHAT_POLL_IDLE_MS;
+        const interval = setInterval(fetchChatMessages, delay);
+        return () => clearInterval(interval);
+    }, [auth?.user, isChatOpen, isChatMinimized, pageVisible, fetchChatMessages]);
 
-            // Set up polling interval
-            const interval = setInterval(() => {
-                fetchChatMessages();
-            }, 3000);
-
-            return () => clearInterval(interval);
-        }
-    }, [auth?.user, isChatOpen]);
-
-    // Scroll to bottom when opening chat or maximizing
     useEffect(() => {
         if (isChatOpen && !isChatMinimized) {
             markChatAsRead();
-            setTimeout(() => {
-                const chatBody = document.getElementById('chat-body');
-                if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
-            }, 100);
+            scrollChatToBottom(100);
         }
-    }, [isChatOpen, isChatMinimized]);
+    }, [isChatOpen, isChatMinimized, markChatAsRead]);
 
-    // Listen to custom event to open chat from detail page
+    // Open chat from other pages (e.g. product detail "Chat Penjual")
     useEffect(() => {
         const handleOpenChat = (e) => {
             if (auth?.user) {
                 setIsChatOpen(true);
                 setIsChatMinimized(false);
-                if (e.detail?.product) {
-                    setChatProductContext(e.detail.product);
-                }
+                if (e.detail?.product) setChatProductContext(e.detail.product);
             } else {
                 setShowChatAuthModal(true);
             }
@@ -152,639 +226,646 @@ export default function StorefrontLayout({ children }) {
         return () => window.removeEventListener('open-system-chat', handleOpenChat);
     }, [auth?.user]);
 
-    const updateCartCount = () => {
-        try {
-            const cart = JSON.parse(localStorage.getItem('ilook_cart') || '[]');
-            const count = cart.reduce((total, item) => total + item.quantity, 0);
-            setCartCount(count);
-        } catch (e) {
-            setCartCount(0);
-        }
-    };
-
+    // Cart badge (cart lives in localStorage)
     useEffect(() => {
+        const updateCartCount = () => {
+            try {
+                const cart = JSON.parse(localStorage.getItem('ilook_cart') || '[]');
+                setCartCount(cart.reduce((total, item) => total + item.quantity, 0));
+            } catch (e) {
+                setCartCount(0);
+            }
+        };
         updateCartCount();
         window.addEventListener('cart-updated', updateCartCount);
-        return () => window.removeEventListener('cart-updated', updateCartCount);
+        window.addEventListener('storage', updateCartCount);
+        return () => {
+            window.removeEventListener('cart-updated', updateCartCount);
+            window.removeEventListener('storage', updateCartCount);
+        };
     }, []);
+
+    const goSearch = (term) => {
+        const q = (term ?? searchQuery).trim();
+        if (!q) return;
+        setShowSearch(false);
+        setIsMenuOpen(false);
+        router.get(route('storefront.products'), { search: q });
+    };
 
     const handleSearchSubmit = (e) => {
         if (e) e.preventDefault();
-        if (!searchQuery || !searchQuery.trim()) return;
-        const q = searchQuery.trim();
-        setShowSearch(false);
-        router.get(route('storefront.products'), { search: q });
+        goSearch();
     };
 
     const handleLogout = (e) => {
         e.preventDefault();
         router.post(route('logout'));
     };
+
+    const mainNavItems = [
+        { label: 'Home', href: route('storefront.home'), active: isHomePage && !categoryParam },
+        { label: 'Wanita', href: route('storefront.home', { category: 'pakaian-wanita' }), active: categoryParam === 'pakaian-wanita' },
+        { label: 'Pria', href: route('storefront.home', { category: 'pakaian-pria' }), active: categoryParam === 'pakaian-pria' },
+        { label: 'Anak', href: route('storefront.home', { category: 'pakaian-anak' }), active: categoryParam === 'pakaian-anak' },
+        { label: 'Family', href: route('storefront.home', { category: 'family-set' }), active: categoryParam === 'family-set' },
+    ];
+    const isPromo = route().current('storefront.promo');
+    const isCatalog = route().current('storefront.products');
+
+    const iconBtn = 'h-10 w-10 rounded-full text-foreground hover:bg-accent [&_svg]:size-[19px]';
+    const hasCategoryRow = navCategories.length > 0;
+
     return (
-        <div className="min-h-screen bg-white text-[#111111] flex flex-col" style={{ fontFamily: "'Hanken Grotesk', sans-serif" }}>
+        <div
+            className={cn(
+                'storefront-root flex min-h-screen flex-col bg-background text-foreground',
+                // Height of the sticky header stack, for pages that pin
+                // their own toolbars beneath it: top-[var(--sf-header-h)]
+                hasCategoryRow ? '[--sf-header-h:100px] md:[--sf-header-h:116px]' : '[--sf-header-h:56px] md:[--sf-header-h:72px]',
+            )}
+        >
+            <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:bg-background focus:px-4 focus:py-2">
+                Langsung ke konten
+            </a>
 
-            {/* Top Promo Bar */}
-            <div className="bg-[#111111] text-white text-[9px] font-bold tracking-[0.2em] uppercase h-9 flex items-center justify-center px-4 w-full select-none sticky top-0 z-50 overflow-hidden">
-                <div className="transition-all duration-500 ease-in-out transform">
-                    {promos[promoIdx]}
-                </div>
-            </div>
+            <AnnouncementBar />
 
-            {/* Navbar — Logo on left, nav in center, actions on right */}
-            <header className="bg-white/85 backdrop-blur-md flex justify-between items-center w-full px-4 sm:px-6 md:px-10 h-20 sticky top-9 z-40 border-b border-gray-100 transition-all duration-300">
-                {/* Left: Brand Logo + Mobile Hamburger */}
-                <div className="flex items-center gap-4 flex-1">
-                    <button
-                        onClick={() => setIsMenuOpen(!isMenuOpen)}
-                        className="text-[#111111] hover:opacity-75 transition-opacity md:hidden cursor-pointer bg-transparent border-none"
-                    >
-                        {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-                    </button>
-                    <Link href={route('storefront.home')} className="flex items-center group">
-                        <span className="font-extrabold text-2xl tracking-[0.25em] text-[#111111] uppercase select-none relative">
-                            iLOOK<span className="text-red-600">.</span>
-                            <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-black group-hover:w-full transition-all duration-300"></span>
-                        </span>
-                    </Link>
-                </div>
-
-                {/* Center: Main Navigation Menu (Desktop Only) */}
-                <nav className="hidden md:flex gap-8 items-center justify-center flex-1">
-                    <Link
-                        href={route('storefront.home')}
-                        className={`text-[11px] font-extrabold tracking-[0.2em] uppercase transition-all duration-300 relative py-1.5 group ${
-                            isHomePage && !route().params?.category
-                                ? 'text-black'
-                                : 'text-gray-500 hover:text-black'
-                        }`}
-                    >
-                        HOME
-                        <span className={`absolute bottom-0 left-0 h-[2px] bg-black transition-all duration-300 ${
-                            isHomePage && !route().params?.category ? 'w-full' : 'w-0 group-hover:w-full'
-                        }`} />
-                    </Link>
-                    <Link
-                        href={route('storefront.home', { category: 'pakaian-wanita' })}
-                        className={`text-[11px] font-extrabold tracking-[0.2em] uppercase transition-all duration-300 relative py-1.5 group ${
-                            route().params?.category === 'pakaian-wanita'
-                                ? 'text-black'
-                                : 'text-gray-500 hover:text-black'
-                        }`}
-                    >
-                        WANITA
-                        <span className={`absolute bottom-0 left-0 h-[2px] bg-black transition-all duration-300 ${
-                            route().params?.category === 'pakaian-wanita' ? 'w-full' : 'w-0 group-hover:w-full'
-                        }`} />
-                    </Link>
-                    <Link
-                        href={route('storefront.home', { category: 'pakaian-pria' })}
-                        className={`text-[11px] font-extrabold tracking-[0.2em] uppercase transition-all duration-300 relative py-1.5 group ${
-                            route().params?.category === 'pakaian-pria'
-                                ? 'text-black'
-                                : 'text-gray-500 hover:text-black'
-                        }`}
-                    >
-                        PRIA
-                        <span className={`absolute bottom-0 left-0 h-[2px] bg-black transition-all duration-300 ${
-                            route().params?.category === 'pakaian-pria' ? 'w-full' : 'w-0 group-hover:w-full'
-                        }`} />
-                    </Link>
-                    <Link
-                        href={route('storefront.home', { category: 'pakaian-anak' })}
-                        className={`text-[11px] font-extrabold tracking-[0.2em] uppercase transition-all duration-300 relative py-1.5 group ${
-                            route().params?.category === 'pakaian-anak'
-                                ? 'text-black'
-                                : 'text-gray-500 hover:text-black'
-                        }`}
-                    >
-                        ANAK
-                        <span className={`absolute bottom-0 left-0 h-[2px] bg-black transition-all duration-300 ${
-                            route().params?.category === 'pakaian-anak' ? 'w-full' : 'w-0 group-hover:w-full'
-                        }`} />
-                    </Link>
-                    <Link
-                        href={route('storefront.home', { category: 'family-set' })}
-                        className={`text-[11px] font-extrabold tracking-[0.2em] uppercase transition-all duration-300 relative py-1.5 group ${
-                            route().params?.category === 'family-set'
-                                ? 'text-black'
-                                : 'text-gray-500 hover:text-black'
-                        }`}
-                    >
-                        FAMILY
-                        <span className={`absolute bottom-0 left-0 h-[2px] bg-black transition-all duration-300 ${
-                            route().params?.category === 'family-set' ? 'w-full' : 'w-0 group-hover:w-full'
-                        }`} />
-                    </Link>
-                    <Link
-                        href={route('storefront.promo')}
-                        className="text-[11px] font-extrabold tracking-[0.2em] uppercase text-red-600 hover:text-red-500 transition-colors relative py-1.5 group"
-                    >
-                        PROMO
-                        <span className="absolute bottom-0 left-0 w-0 h-[2px] bg-red-600 group-hover:w-full transition-all duration-300" />
-                    </Link>
-                </nav>
-
-                {/* Right: Actions */}
-                <div className="flex items-center gap-3 sm:gap-6 flex-1 justify-end">
-                    <button
-                        onClick={() => setShowSearch(!showSearch)}
-                        className="text-[#111111] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-none"
-                        title="Cari"
-                    >
-                        <Search className="w-5 h-5" />
-                    </button>
-                    <div className="flex items-center gap-3 sm:gap-4">
-                        {/* Profile */}
-                        {auth?.user ? (
-                            <div className="relative">
-                                <button
-                                    onClick={() => setShowProfileMenu(!showProfileMenu)}
-                                    className="text-[#111111] hover:opacity-75 transition-opacity flex items-center gap-1.5 cursor-pointer bg-transparent border-none"
-                                    title={auth.user.name}
+            {/* ───────── Sticky header stack ───────── */}
+            <div className="sticky top-0 z-40 border-b bg-background">
+                <Container className="grid h-14 grid-cols-[1fr_auto_1fr] items-center md:h-[72px]">
+                    {/* Left */}
+                    <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" onClick={() => setIsMenuOpen(true)} className={cn(iconBtn, '-ml-2 md:hidden')}>
+                            <Menu />
+                            <span className="sr-only">Buka menu</span>
+                        </Button>
+                        <nav aria-label="Navigasi utama" className="hidden items-center gap-7 md:flex">
+                            {mainNavItems.map((item) => (
+                                <Link
+                                    key={item.label}
+                                    href={item.href}
+                                    className={cn(
+                                        'relative py-2 text-[12px] font-medium uppercase tracking-[0.16em] transition-colors',
+                                        'after:absolute after:inset-x-0 after:bottom-0 after:h-px after:origin-left after:bg-foreground after:transition-transform after:duration-300',
+                                        item.active
+                                            ? 'text-foreground after:scale-x-100'
+                                            : 'text-muted-foreground after:scale-x-0 hover:text-foreground hover:after:scale-x-100',
+                                    )}
                                 >
-                                    <User className="w-5 h-5 flex-shrink-0" />
-                                    <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#111111] max-w-[120px] truncate hidden sm:inline-block">
-                                        {auth.user.name}
-                                    </span>
-                                </button>
-                                {showProfileMenu && (
-                                    <>
-                                        <div className="fixed inset-0 z-30" onClick={() => setShowProfileMenu(false)} />
-                                        <div className="absolute right-0 mt-3 w-56 bg-white/95 backdrop-blur-md border border-gray-100 rounded-xl shadow-xl z-40 py-2 divide-y divide-gray-100 animate-slide-up">
-                                            <div className="px-4 py-3 pb-2.5">
-                                                <p className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-gray-400">Selamat datang,</p>
-                                                <p className="text-sm font-extrabold text-[#111111] truncate mt-0.5">{auth.user.name}</p>
-                                            </div>
-                                            <div className="py-1">
-                                                {auth.user.role === 'admin' && (
-                                                    <Link href={route('admin.dashboard')} className="flex items-center gap-3 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] hover:bg-gray-50 text-[#111111] transition-colors">
-                                                        <Lock className="w-4 h-4 text-gray-500" />
-                                                        <span>Admin Panel</span>
-                                                    </Link>
-                                                )}
-                                                <Link href={route('profile.edit')} className="flex items-center gap-3 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] hover:bg-gray-50 text-[#111111] transition-colors">
-                                                    <User className="w-4 h-4 text-gray-500" />
-                                                    <span>Profil Saya</span>
-                                                </Link>
-                                                <Link href={route('storefront.my-orders')} className="flex items-center gap-3 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] hover:bg-gray-50 text-[#111111] transition-colors">
-                                                    <ShoppingBag className="w-4 h-4 text-gray-500" />
-                                                    <span>Pesanan Saya</span>
-                                                </Link>
-                                            </div>
-                                            <div className="py-1">
-                                                <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-red-600 hover:bg-red-50/50 transition-colors text-left cursor-pointer bg-transparent border-none">
-                                                    <LogOut className="w-4 h-4 text-red-600" />
-                                                    <span>Logout</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </>
+                                    {item.label}
+                                </Link>
+                            ))}
+                            <Link
+                                href={route('storefront.promo')}
+                                className={cn(
+                                    'py-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-brand transition-opacity hover:opacity-75',
+                                    isPromo && 'underline underline-offset-[10px]',
                                 )}
-                            </div>
-                        ) : (
-                            <Link href={route('login')} className="text-[#111111] hover:opacity-75 transition-opacity" title="Masuk">
-                                <User className="w-5 h-5" />
+                            >
+                                Promo
                             </Link>
+                        </nav>
+                    </div>
+
+                    {/* Center: wordmark */}
+                    <Link href={route('storefront.home')} aria-label="iLook Fashion — beranda" className="justify-self-center">
+                        <Wordmark />
+                    </Link>
+
+                    {/* Right: actions */}
+                    <div className="flex items-center justify-end gap-0.5 sm:gap-1">
+                        <Button variant="ghost" size="icon" onClick={() => setShowSearch(true)} className={iconBtn}>
+                            <Search />
+                            <span className="sr-only">Cari</span>
+                        </Button>
+
+                        {auth?.user ? (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className={cn(iconBtn, 'hidden md:inline-flex')} title={auth.user.name}>
+                                        <User />
+                                        <span className="sr-only">Akun</span>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" sideOffset={10} className="w-60 p-1.5">
+                                    <DropdownMenuLabel className="px-3 py-2.5 font-normal">
+                                        <p className="text-xs text-muted-foreground">Masuk sebagai</p>
+                                        <p className="mt-0.5 truncate text-sm font-semibold text-foreground">{auth.user.name}</p>
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuGroup>
+                                        {auth.user.role === 'admin' && (
+                                            <DropdownMenuItem asChild className="cursor-pointer gap-3 px-3 py-2">
+                                                <Link href={route('admin.dashboard')}>
+                                                    <Lock className="text-muted-foreground" /> Admin Panel
+                                                </Link>
+                                            </DropdownMenuItem>
+                                        )}
+                                        <DropdownMenuItem asChild className="cursor-pointer gap-3 px-3 py-2">
+                                            <Link href={route('profile.edit')}>
+                                                <User className="text-muted-foreground" /> Profil Saya
+                                            </Link>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild className="cursor-pointer gap-3 px-3 py-2">
+                                            <Link href={route('storefront.my-orders')}>
+                                                <Package className="text-muted-foreground" /> Pesanan Saya
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer gap-3 px-3 py-2 text-brand focus:text-brand">
+                                        <LogOut /> Keluar
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        ) : (
+                            <Button asChild variant="ghost" size="icon" className={cn(iconBtn, 'hidden md:inline-flex')}>
+                                <Link href={route('login')} title="Masuk">
+                                    <User />
+                                    <span className="sr-only">Masuk</span>
+                                </Link>
+                            </Button>
                         )}
 
-                        {/* Wishlist placeholder */}
-                        <button className="text-[#111111] hover:opacity-75 transition-opacity hidden sm:block cursor-pointer bg-transparent border-none">
-                            <Heart className="w-5 h-5" />
-                        </button>
+                        <Button variant="ghost" size="icon" className={cn(iconBtn, 'hidden md:inline-flex')}>
+                            <Heart />
+                            <span className="sr-only">Wishlist</span>
+                        </Button>
 
-                        {/* Cart */}
-                        <Link
-                            href={route('storefront.cart')}
-                            className="text-[#111111] hover:opacity-75 transition-opacity relative"
-                            title="Keranjang"
-                        >
-                            <ShoppingBag className="w-5 h-5" />
-                            {cartCount > 0 && (
-                                <span className="absolute -top-1.5 -right-1.5 bg-black text-white text-[9px] w-4.5 h-4.5 flex items-center justify-center rounded-full font-extrabold border border-white">
-                                    {cartCount}
-                                </span>
-                            )}
-                        </Link>
+                        <Button asChild variant="ghost" size="icon" className={cn(iconBtn, 'relative -mr-2 md:mr-0')}>
+                            <Link href={route('storefront.cart')} title="Keranjang">
+                                <ShoppingBag />
+                                {cartCount > 0 && (
+                                    <span className="absolute right-1 top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-none text-brand-foreground">
+                                        {cartCount}
+                                    </span>
+                                )}
+                                <span className="sr-only">Keranjang ({cartCount})</span>
+                            </Link>
+                        </Button>
                     </div>
-                </div>
-            </header>
+                </Container>
 
-            {/* Secondary category nav — sits directly under the header. Only the
-                top-level categories (Pakaian Wanita, Pakaian Pria, Pakaian Anak);
-                subcategories are picked from a pill row on the /products page
-                itself instead of a hover dropdown here (which got clipped by
-                this row's own overflow-x-auto — vertical overflow computes to
-                'auto' too once horizontal is non-visible, per the CSS spec). */}
-            {navCategories.length > 0 && (
-                <div className="flex items-center gap-4 sm:gap-6 px-4 sm:px-6 md:px-10 h-10 border-b border-gray-100 bg-white/80 backdrop-blur-md sticky top-[116px] z-30 overflow-x-auto no-scrollbar">
-                    <button
-                        onClick={() => router.get(route('storefront.products'))}
-                        className={`text-[10px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors cursor-pointer bg-transparent border-none ${
-                            route().current('storefront.products') && !route().params?.category
-                                ? 'text-black'
-                                : 'text-gray-500 hover:text-black'
-                        }`}
-                    >
-                        Semua
-                    </button>
-                    {navCategories.map(cat => {
-                        const isActive = route().params?.category === cat.slug
-                            || cat.children?.some(c => c.slug === route().params?.category);
-
-                        return (
+                {/* Category row */}
+                {hasCategoryRow && (
+                    <div className="border-t">
+                        <Container className="flex h-11 items-center gap-6 overflow-x-auto no-scrollbar md:justify-center md:gap-9">
                             <button
-                                key={cat.id}
-                                onClick={() => router.get(route('storefront.products'), { category: cat.slug })}
-                                className={`text-[10px] font-bold uppercase tracking-[0.12em] whitespace-nowrap transition-colors cursor-pointer bg-transparent border-none flex-shrink-0 ${
-                                    isActive ? 'text-black' : 'text-gray-500 hover:text-black'
-                                }`}
+                                type="button"
+                                onClick={() => router.get(route('storefront.products'))}
+                                className={cn(
+                                    'shrink-0 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.14em] transition-colors',
+                                    isCatalog && !categoryParam ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                                )}
                             >
-                                {cat.name}
+                                Semua
                             </button>
-                        );
-                    })}
+                            {navCategories.map((cat) => {
+                                const isActive = categoryParam === cat.slug || cat.children?.some((c) => c.slug === categoryParam);
+                                return (
+                                    <button
+                                        type="button"
+                                        key={cat.id}
+                                        onClick={() => router.get(route('storefront.products'), { category: cat.slug })}
+                                        className={cn(
+                                            'shrink-0 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.14em] transition-colors',
+                                            isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        {cat.name}
+                                    </button>
+                                );
+                            })}
+                        </Container>
+                    </div>
+                )}
+            </div>
+
+            {/* Flash messages */}
+            {(flash?.success || flash?.error) && (
+                <div
+                    role="status"
+                    className={cn(
+                        'px-4 py-3 text-center text-[13px] font-medium',
+                        flash?.error ? 'bg-brand text-brand-foreground' : 'bg-secondary text-foreground',
+                    )}
+                >
+                    {flash?.error || flash?.success}
                 </div>
             )}
 
-            {/* Search Overlay */}
-            {showSearch && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-start justify-center pt-20 transition-all duration-300">
-                    <div className="bg-white w-full max-w-3xl mx-4 rounded-2xl shadow-2xl overflow-hidden border border-gray-100 animate-slide-up">
-                        <form onSubmit={handleSearchSubmit} className="flex items-center border-b border-gray-100 p-2">
-                            <button type="submit" className="p-3 text-gray-400 hover:text-black transition-colors cursor-pointer bg-transparent border-none">
-                                <Search className="w-5 h-5 flex-shrink-0" />
-                            </button>
-                            <input
-                                type="text"
-                                placeholder="Cari produk, dress, kemeja..."
+            {/* ───────── Search ───────── */}
+            <Dialog open={showSearch} onOpenChange={setShowSearch}>
+                <DialogContent
+                    hideClose
+                    onOpenAutoFocus={(e) => {
+                        e.preventDefault();
+                        searchInputRef.current?.focus();
+                    }}
+                    className="top-0 w-full max-w-none translate-y-0 gap-0 rounded-none border-x-0 border-t-0 p-0 sm:top-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2"
+                >
+                    <DialogHeader className="sr-only">
+                        <DialogTitle>Cari Produk</DialogTitle>
+                        <DialogDescription>Cari produk, dress, kemeja…</DialogDescription>
+                    </DialogHeader>
+                    <Container size="narrow" className="py-5 md:py-8">
+                        <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 border-b border-foreground pb-3">
+                            <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
+                            <Input
+                                ref={searchInputRef}
+                                type="search"
+                                enterKeyHint="search"
+                                placeholder="Cari produk, dress, kemeja…"
                                 value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                autoFocus
-                                className="flex-1 py-4 text-sm bg-transparent border-none focus:ring-0 text-[#0a0a0a] placeholder-gray-400 focus:outline-none"
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                className="h-11 flex-1 border-none bg-transparent px-0 font-display text-2xl shadow-none placeholder:text-muted-foreground/60 focus-visible:ring-0 md:text-3xl"
                             />
-                            <button
-                                type="submit"
-                                className="px-4 py-2 bg-[#111111] text-white text-xs font-bold uppercase tracking-wider rounded-lg hover:bg-gray-800 transition-colors mr-2 cursor-pointer border-none"
-                            >
-                                Cari
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowSearch(false)}
-                                className="p-3 text-gray-400 hover:text-black transition-colors cursor-pointer bg-transparent border-none"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                            <Button type="button" variant="ghost" size="icon" onClick={() => setShowSearch(false)} className="shrink-0 rounded-full">
+                                <X />
+                                <span className="sr-only">Tutup</span>
+                            </Button>
                         </form>
-                        
-                        {/* Trending & Suggestions */}
-                        <div className="p-6 bg-gray-50/50">
-                            <h5 className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-gray-400 mb-3">Trending Searches</h5>
-                            <div className="flex flex-wrap gap-2 mb-6">
-                                {['Blouse', 'Linen Dress', 'Knitwear', 'Oversized Pants', 'Kemeja Pria'].map((term) => (
-                                    <button
-                                        key={term}
-                                        type="button"
-                                        onClick={() => {
-                                            setSearchQuery(term);
-                                            router.get(route('storefront.products'), { search: term });
-                                            setShowSearch(false);
-                                        }}
-                                        className="px-3.5 py-1.5 bg-white border border-gray-200 rounded-full text-xs text-gray-600 hover:bg-black hover:text-white hover:border-black transition-all duration-200 cursor-pointer"
-                                    >
-                                        {term}
-                                    </button>
-                                ))}
-                            </div>
 
-                            <h5 className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-gray-400 mb-3">Kategori Terpopuler</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                {[
-                                    { name: 'Kasual & Santai', slug: '' },
-                                    { name: 'Koleksi Dress', slug: 'dress' },
-                                    { name: 'Pakaian Pria', slug: 'pakaian-pria' }
-                                ].map((cat) => (
+                        <div className="mt-7 grid gap-8 md:grid-cols-2">
+                            <div>
+                                <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Pencarian Populer</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {TRENDING.map((term) => (
+                                        <button
+                                            key={term}
+                                            type="button"
+                                            onClick={() => {
+                                                setSearchQuery(term);
+                                                goSearch(term);
+                                            }}
+                                            className="rounded-full border px-4 py-1.5 text-sm text-foreground transition-colors hover:border-foreground"
+                                        >
+                                            {term}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div>
+                                <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Kategori Terpopuler</p>
+                                <ul className="divide-y border-y">
+                                    {POPULAR_CATEGORIES.map((cat) => (
+                                        <li key={cat.name}>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    router.get(route('storefront.products'), cat.slug ? { category: cat.slug } : {});
+                                                    setShowSearch(false);
+                                                }}
+                                                className="group flex w-full items-center justify-between py-3 text-left text-sm text-foreground"
+                                            >
+                                                {cat.name}
+                                                <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+                    </Container>
+                </DialogContent>
+            </Dialog>
+
+            {/* ───────── Mobile menu ───────── */}
+            <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+                <SheetContent side="left" className="flex w-[86vw] max-w-sm flex-col gap-0 overflow-y-auto p-0">
+                    <SheetHeader className="border-b px-6 py-5 text-left">
+                        <SheetTitle asChild>
+                            <div><Wordmark className="text-xl" /></div>
+                        </SheetTitle>
+                        <SheetDescription className="sr-only">Menu navigasi</SheetDescription>
+                    </SheetHeader>
+
+                    <nav className="flex flex-col px-6 py-4">
+                        {mainNavItems.map((item) => (
+                            <Link
+                                key={item.label}
+                                href={item.href}
+                                onClick={() => setIsMenuOpen(false)}
+                                className={cn(
+                                    'flex items-center justify-between py-3 font-display text-[26px] leading-tight',
+                                    item.active ? 'text-foreground' : 'text-foreground/80',
+                                )}
+                            >
+                                {item.label}
+                                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                            </Link>
+                        ))}
+                        <Link
+                            href={route('storefront.promo')}
+                            onClick={() => setIsMenuOpen(false)}
+                            className="flex items-center justify-between py-3 font-display text-[26px] italic leading-tight text-brand"
+                        >
+                            Promo
+                            <ChevronRight className="h-4 w-4" />
+                        </Link>
+                    </nav>
+
+                    {hasCategoryRow && (
+                        <div className="border-t px-6 py-5">
+                            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Kategori</p>
+                            <div className="flex flex-wrap gap-2">
+                                {navCategories.map((cat) => (
                                     <button
-                                        key={cat.name}
+                                        key={cat.id}
                                         type="button"
                                         onClick={() => {
-                                            router.get(route('storefront.products'), cat.slug ? { category: cat.slug } : {});
-                                            setShowSearch(false);
+                                            setIsMenuOpen(false);
+                                            router.get(route('storefront.products'), { category: cat.slug });
                                         }}
-                                        className="p-3 bg-white border border-gray-200 hover:border-black rounded-lg text-left text-xs font-bold uppercase tracking-wider text-[#111111] transition-all duration-200 cursor-pointer flex items-center justify-between"
+                                        className="rounded-full border px-3.5 py-1.5 text-[13px] text-foreground"
                                     >
-                                        <span>{cat.name}</span>
-                                        <ChevronRight className="w-4 h-4 text-gray-400" />
+                                        {cat.name}
                                     </button>
                                 ))}
                             </div>
                         </div>
+                    )}
+
+                    <div className="mt-auto border-t bg-secondary/60 px-6 py-5">
+                        {auth?.user ? (
+                            <div className="space-y-1">
+                                <p className="mb-2 truncate text-sm font-semibold">{auth.user.name}</p>
+                                {auth.user.role === 'admin' && (
+                                    <Link href={route('admin.dashboard')} className="flex items-center gap-3 py-2 text-sm text-foreground">
+                                        <Lock className="h-4 w-4 text-muted-foreground" /> Admin Panel
+                                    </Link>
+                                )}
+                                <Link href={route('profile.edit')} className="flex items-center gap-3 py-2 text-sm text-foreground">
+                                    <User className="h-4 w-4 text-muted-foreground" /> Profil Saya
+                                </Link>
+                                <Link href={route('storefront.my-orders')} className="flex items-center gap-3 py-2 text-sm text-foreground">
+                                    <Package className="h-4 w-4 text-muted-foreground" /> Pesanan Saya
+                                </Link>
+                                <button type="button" onClick={handleLogout} className="flex items-center gap-3 py-2 text-sm text-brand">
+                                    <LogOut className="h-4 w-4" /> Keluar
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 gap-2">
+                                <Button asChild>
+                                    <Link href={route('login')}>Masuk</Link>
+                                </Button>
+                                <Button asChild variant="outline">
+                                    <Link href={route('register')}>Daftar</Link>
+                                </Button>
+                            </div>
+                        )}
                     </div>
-                </div>
-            )}
+                </SheetContent>
+            </Sheet>
 
-            {/* Mobile Drawer */}
-            {isMenuOpen && (
-                <div className="md:hidden fixed inset-0 z-[100] bg-white flex flex-col pt-6 px-6 transition-all duration-300">
-                    <div className="flex justify-between items-center mb-8">
-                        <span className="font-black text-2xl tracking-[0.2em] text-[#111111] uppercase select-none">
-                            iLOOK<span className="text-red-600">.</span>
-                        </span>
-                        <button onClick={() => setIsMenuOpen(false)} className="text-[#111111] hover:opacity-75 transition-opacity cursor-pointer bg-transparent border-none">
-                            <X className="w-6 h-6" />
-                        </button>
-                    </div>
-                    <nav className="flex flex-col divide-y divide-gray-100">
-                        <Link href={route('storefront.home')} onClick={() => setIsMenuOpen(false)} className="py-4 text-sm font-bold uppercase tracking-[0.1em] text-[#111111] hover:pl-2 transition-all duration-200">Home</Link>
-                        <Link href={route('storefront.home', { category: 'pakaian-wanita' })} onClick={() => setIsMenuOpen(false)} className="py-4 text-sm font-bold uppercase tracking-[0.1em] text-[#111111] hover:pl-2 transition-all duration-200">Wanita</Link>
-                        <Link href={route('storefront.home', { category: 'pakaian-pria' })} onClick={() => setIsMenuOpen(false)} className="py-4 text-sm font-bold uppercase tracking-[0.1em] text-[#111111] hover:pl-2 transition-all duration-200">Pria</Link>
-                        <Link href={route('storefront.home', { category: 'pakaian-anak' })} onClick={() => setIsMenuOpen(false)} className="py-4 text-sm font-bold uppercase tracking-[0.1em] text-[#111111] hover:pl-2 transition-all duration-200">Anak</Link>
-                        <Link href={route('storefront.home', { category: 'family-set' })} onClick={() => setIsMenuOpen(false)} className="py-4 text-sm font-bold uppercase tracking-[0.1em] text-[#111111] hover:pl-2 transition-all duration-200">Family</Link>
-                        <Link href={route('storefront.promo')} onClick={() => setIsMenuOpen(false)} className="py-4 text-sm font-bold uppercase tracking-[0.1em] text-[#c22e2e] hover:pl-2 transition-all duration-200">Promo</Link>
-                        <form onSubmit={(e) => { handleSearchSubmit(e); setIsMenuOpen(false); }} className="py-4 flex items-center gap-3">
-                            <Search className="w-4 h-4 text-[#5d5f5f] flex-shrink-0" />
-                            <input type="text" placeholder="Cari produk..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="flex-1 text-sm bg-transparent border-none focus:ring-0 text-[#0a0a0a] placeholder-[#888888] py-2 focus:outline-none" />
-                        </form>
-                    </nav>
-                </div>
-            )}
-
-            {/* Flash Alerts */}
-            {flash?.success && (
-                <div className="bg-[#111111] text-white px-10 py-3 text-center border-t border-white/10 shadow-lg animate-fade-in z-30">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.1em]">{flash.success}</span>
-                </div>
-            )}
-            {flash?.error && (
-                <div className="bg-red-700 text-white px-10 py-3 text-center border-t border-white/10 shadow-lg animate-fade-in z-30">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.1em]">{flash.error}</span>
-                </div>
-            )}
-
-            {/* Main Content */}
-            <main className="flex-grow">
+            {/* ───────── Content ───────── */}
+            <main id="main" className="flex-grow pb-[calc(60px+env(safe-area-inset-bottom))] md:pb-0">
                 {children}
             </main>
 
-            {/* Footer */}
-            <footer className="bg-white border-t border-gray-100 pt-16 md:pt-24 pb-12 px-4 sm:px-6 md:px-10 w-full">
-                <div className="max-w-[1280px] mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 md:gap-12 mb-16 md:mb-24">
-                    {/* Brand */}
-                    <div className="space-y-6">
-                        <span className="font-extrabold text-2xl tracking-[0.25em] text-[#111111] uppercase block">
-                            iLOOK<span className="text-red-600">.</span>
-                        </span>
-                        <p className="text-xs text-gray-500 leading-relaxed">
+            {/* ───────── Footer ───────── */}
+            <footer className="cv-auto border-t bg-secondary/50 pb-[calc(60px+env(safe-area-inset-bottom))] md:pb-0">
+                <Container className="grid gap-10 py-14 md:grid-cols-12 md:gap-8 md:py-20">
+                    <div className="md:col-span-4">
+                        <Wordmark />
+                        <p className="mt-5 max-w-xs text-sm leading-relaxed text-muted-foreground">
                             Membawa tren fashion modern klasik terdepan untuk gaya elegan Anda yang tak lekang oleh waktu.
                         </p>
-                        <div className="pt-2">
-                            <h6 className="text-[10px] font-extrabold tracking-[0.15em] uppercase mb-4 text-[#111111]">DOWNLOAD APLIKASI</h6>
-                            <div className="flex gap-3">
-                                <div className="px-4 py-2 bg-[#111111] text-white text-[9px] font-bold tracking-wider hover:bg-gray-800 transition-colors cursor-pointer rounded-sm flex items-center justify-center">
-                                    APP STORE
-                                </div>
-                                <div className="px-4 py-2 bg-[#111111] text-white text-[9px] font-bold tracking-wider hover:bg-gray-800 transition-colors cursor-pointer rounded-sm flex items-center justify-center">
-                                    PLAY STORE
-                                </div>
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                const val = e.target.elements.orderNum.value.trim();
+                                if (val) router.get(route('storefront.home'), { search: val });
+                            }}
+                            className="mt-8 max-w-xs"
+                        >
+                            <label htmlFor="footer-order" className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-foreground">
+                                Lacak Pesanan
+                            </label>
+                            <div className="flex items-center border-b border-foreground/40 focus-within:border-foreground">
+                                <input
+                                    id="footer-order"
+                                    name="orderNum"
+                                    type="text"
+                                    required
+                                    placeholder="Nomor order Anda"
+                                    className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                                />
+                                <button type="submit" className="p-2 text-muted-foreground hover:text-foreground" aria-label="Lacak">
+                                    <ArrowRight className="h-4 w-4" />
+                                </button>
                             </div>
-                        </div>
-                    </div>
-                    
-                    {/* Social */}
-                    <div>
-                        <h6 className="text-[10px] font-extrabold tracking-[0.15em] uppercase mb-6 text-[#111111]">TEMUKAN KAMI</h6>
-                        <ul className="space-y-3.5 text-xs text-gray-500">
-                            <li><a href="#" className="hover:text-black transition-colors">Instagram</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Facebook</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">TikTok</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">YouTube Channel</a></li>
-                        </ul>
-                    </div>
-
-                    {/* Info */}
-                    <div>
-                        <h6 className="text-[10px] font-extrabold tracking-[0.15em] uppercase mb-6 text-[#111111]">INFORMASI KAMI</h6>
-                        <ul className="space-y-3.5 text-xs text-gray-500">
-                            <li><a href="#" className="hover:text-black transition-colors">Tentang iLook Fashion</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Kontak Layanan</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Kebijakan Privasi</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Ketentuan Layanan</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Lokasi Butik & Store</a></li>
-                        </ul>
-                    </div>
-
-                    {/* Help & Lacak Pesanan */}
-                    <div>
-                        <h6 className="text-[10px] font-extrabold tracking-[0.15em] uppercase mb-6 text-[#111111]">PUSAT BANTUAN</h6>
-                        <ul className="space-y-3.5 text-xs text-gray-500 mb-8">
-                            <li><a href="#" className="hover:text-black transition-colors">FAQ & Bantuan</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Kebijakan Pengiriman & Retur</a></li>
-                            <li><a href="#" className="hover:text-black transition-colors">Layanan Click & Collect</a></li>
-                        </ul>
-                        <h6 className="text-[10px] font-extrabold tracking-[0.15em] uppercase mb-4 text-[#111111]">LACAK PESANAN</h6>
-                        <form onSubmit={(e) => {
-                            e.preventDefault();
-                            const val = e.target.elements.orderNum.value.trim();
-                            if (val) {
-                                router.get(route('storefront.home'), { search: val });
-                            }
-                        }} className="relative flex items-center">
-                            <input
-                                name="orderNum"
-                                className="w-full border-b border-gray-300 bg-transparent py-2 px-0 text-xs font-semibold tracking-wider placeholder-gray-400 focus:outline-none focus:border-black transition-colors"
-                                placeholder="NOMOR ORDER ANDA"
-                                type="text"
-                                required
-                            />
-                            <button type="submit" className="absolute right-0 bottom-2 text-gray-500 hover:text-black transition-colors bg-transparent border-none cursor-pointer">
-                                <Send className="w-4 h-4" />
-                            </button>
                         </form>
                     </div>
-                </div>
-                <div className="max-w-[1280px] mx-auto flex flex-col md:flex-row justify-between items-center pt-8 border-t border-gray-100 gap-4">
-                    <p className="text-[10px] font-bold tracking-[0.1em] uppercase text-gray-400 text-center md:text-left">© {new Date().getFullYear()} ILOOK FASHION. ALL RIGHTS RESERVED.</p>
-                    <div className="flex gap-6 text-[10px] font-bold tracking-[0.1em] uppercase text-gray-400">
-                        <span>IDR - INDONESIA</span>
-                        <span>OMS: GINEE</span>
+
+                    <div className="md:col-span-8 md:grid md:grid-cols-3 md:gap-8">
+                        <FooterColumn title="Temukan Kami">
+                            <FooterLinks items={['Instagram', 'Facebook', 'TikTok', 'YouTube Channel']} />
+                        </FooterColumn>
+                        <FooterColumn title="Informasi">
+                            <FooterLinks items={['Tentang iLook Fashion', 'Kontak Layanan', 'Kebijakan Privasi', 'Ketentuan Layanan', 'Lokasi Butik & Store']} />
+                        </FooterColumn>
+                        <FooterColumn title="Bantuan">
+                            <FooterLinks items={['FAQ & Bantuan', 'Kebijakan Pengiriman & Retur', 'Layanan Click & Collect']} />
+                            <div className="mt-6 flex gap-2">
+                                <span className="rounded-sm border px-3 py-1.5 text-[11px] font-medium text-muted-foreground">App Store</span>
+                                <span className="rounded-sm border px-3 py-1.5 text-[11px] font-medium text-muted-foreground">Play Store</span>
+                            </div>
+                        </FooterColumn>
                     </div>
+                </Container>
+                <div className="border-t">
+                    <Container className="flex flex-col items-center justify-between gap-3 py-6 text-xs text-muted-foreground md:flex-row">
+                        <p>© {new Date().getFullYear()} iLook Fashion. Hak cipta dilindungi.</p>
+                        <div className="flex gap-5">
+                            <span>IDR — Indonesia</span>
+                            <span>OMS: Ginee</span>
+                        </div>
+                    </Container>
                 </div>
             </footer>
-            <style>{`
-                @keyframes chatSlideUp {
-                    from { transform: translateY(30px); opacity: 0; }
-                    to { transform: translateY(0); opacity: 1; }
-                }
-                @keyframes chatFadeIn {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-                .animate-slide-up {
-                    animation: chatSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-                }
-                .animate-fade-in {
-                    animation: chatFadeIn 0.2s ease-out forwards;
-                }
-                .scrollbar-none::-webkit-scrollbar {
-                    display: none;
-                }
-                .scrollbar-none {
-                    -ms-overflow-style: none;
-                    scrollbar-width: none;
-                }
-            `}</style>
 
-            {/* Chat Auth Modal */}
-            {showChatAuthModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
-                    <div className="bg-white max-w-sm w-full p-6 text-center shadow-xl border border-gray-100 font-sans">
-                        <div className="w-12 h-12 bg-gray-50 flex items-center justify-center rounded-full mx-auto mb-4 text-[#111111]">
-                            <MessageSquare className="w-6 h-6" />
-                        </div>
-                        <h3 className="text-sm font-bold uppercase tracking-wider text-[#111111] mb-2">Login Diperlukan</h3>
-                        <p className="text-xs text-[#666666] leading-relaxed mb-6">
-                            Silakan masuk atau daftar terlebih dahulu untuk menggunakan fitur chat di sistem.
-                        </p>
-                        <div className="flex flex-col gap-2">
-                            <Link
-                                href={route('login')}
-                                className="w-full py-2.5 bg-black hover:bg-black/90 text-white text-xs font-bold uppercase tracking-widest transition-colors flex items-center justify-center"
-                            >
-                                Masuk Sekarang
-                            </Link>
-                            <button
-                                type="button"
-                                onClick={() => setShowChatAuthModal(false)}
-                                className="w-full py-2.5 bg-white border border-[#eeeeee] hover:bg-[#fcfcfc] text-[#666666] text-xs font-bold uppercase tracking-widest transition-colors"
-                            >
-                                Batal
-                            </button>
-                        </div>
-                    </div>
+            {/* ───────── Mobile bottom tab bar ───────── */}
+            <nav
+                aria-label="Navigasi bawah"
+                className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t bg-background md:hidden"
+            >
+                <div className="grid h-[60px] grid-cols-5">
+                    {[
+                        { label: 'Beranda', icon: HomeIcon, href: route('storefront.home'), active: isHomePage && !categoryParam },
+                        { label: 'Kategori', icon: LayoutGrid, onClick: () => setIsMenuOpen(true), active: isCatalog },
+                        { label: 'Cari', icon: Search, onClick: () => setShowSearch(true) },
+                        { label: 'Keranjang', icon: ShoppingBag, href: route('storefront.cart'), active: route().current('storefront.cart'), badge: cartCount },
+                        auth?.user
+                            ? { label: 'Akun', icon: User, href: route('profile.edit'), active: route().current('profile.edit') || route().current('storefront.my-orders') }
+                            : { label: 'Masuk', icon: User, href: route('login') },
+                    ].map(({ label, icon: Icon, href, onClick, active, badge }) => {
+                        const inner = (
+                            <>
+                                <span className="relative">
+                                    <Icon className="h-5 w-5" strokeWidth={active ? 2 : 1.6} />
+                                    {badge > 0 && (
+                                        <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-semibold text-brand-foreground">
+                                            {badge}
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="text-[10px] tracking-wide">{label}</span>
+                            </>
+                        );
+                        const cls = cn(
+                            'flex flex-col items-center justify-center gap-1 transition-colors',
+                            active ? 'text-foreground' : 'text-muted-foreground',
+                        );
+                        return href ? (
+                            <Link key={label} href={href} className={cls}>{inner}</Link>
+                        ) : (
+                            <button key={label} type="button" onClick={onClick} className={cls}>{inner}</button>
+                        );
+                    })}
                 </div>
-            )}
+            </nav>
 
-            {/* Floating Chat Widget */}
+            {/* ───────── Chat: login required ───────── */}
+            <Dialog open={showChatAuthModal} onOpenChange={setShowChatAuthModal}>
+                <DialogContent className="max-w-sm gap-0 p-8 text-center">
+                    <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full border text-foreground">
+                        <MessageSquare className="h-5 w-5" strokeWidth={1.5} />
+                    </div>
+                    <DialogHeader className="space-y-2 text-center sm:text-center">
+                        <DialogTitle className="font-display text-2xl font-medium">Login Diperlukan</DialogTitle>
+                        <DialogDescription className="text-sm leading-relaxed">
+                            Silakan masuk atau daftar terlebih dahulu untuk menggunakan fitur chat di sistem.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="mt-6 flex flex-col gap-2">
+                        <Button asChild className="w-full">
+                            <Link href={route('login')}>Masuk Sekarang</Link>
+                        </Button>
+                        <Button type="button" variant="ghost" onClick={() => setShowChatAuthModal(false)} className="w-full text-muted-foreground">
+                            Batal
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* ───────── Chat widget ───────── */}
             {auth?.user && isChatOpen && (
-                <div 
-                    onClick={() => {
-                        if (isChatMinimized) {
-                            setIsChatMinimized(false);
-                        }
-                    }}
-                    className={`fixed bottom-6 right-6 z-[90] bg-white border border-gray-100 shadow-3xl flex flex-col font-sans transition-all duration-300 rounded-2xl overflow-hidden ${
-                        isChatMinimized 
-                            ? 'w-[280px] h-[65px] cursor-pointer' 
-                            : 'w-[370px] h-[500px] animate-slide-up'
-                    }`}
+                <div
+                    onClick={() => isChatMinimized && setIsChatMinimized(false)}
+                    className={cn(
+                        'fixed z-[90] flex flex-col overflow-hidden border bg-card text-card-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-300',
+                        isChatMinimized
+                            ? 'bottom-[76px] right-3 h-14 w-64 cursor-pointer rounded-full md:bottom-6 md:right-6'
+                            : 'inset-x-2 bottom-[68px] top-[72px] rounded-lg md:inset-auto md:bottom-6 md:right-6 md:h-[520px] md:w-[380px]',
+                    )}
                 >
-                    {/* Header */}
-                    <div className="bg-gradient-to-r from-gray-900 to-black text-white p-4 flex items-center justify-between h-[65px] flex-shrink-0 select-none">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative flex-shrink-0">
-                                <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center font-extrabold text-xs uppercase text-white flex-shrink-0 border border-white/5">
-                                    CS
-                                </div>
+                    <div className={cn('flex shrink-0 select-none items-center justify-between bg-primary px-4 text-primary-foreground', isChatMinimized ? 'h-14' : 'h-16')}>
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="relative shrink-0">
+                                <Avatar className="h-9 w-9 border border-primary-foreground/15">
+                                    <AvatarFallback className="bg-primary-foreground/10 text-xs font-semibold text-primary-foreground">CS</AvatarFallback>
+                                </Avatar>
                                 {isChatMinimized && chatUnreadCount > 0 && (
-                                    <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-black text-white shadow-md animate-pulse">
+                                    <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[10px] font-semibold text-brand-foreground">
                                         {chatUnreadCount}
                                     </span>
                                 )}
                             </div>
                             <div className="min-w-0">
-                                <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-white truncate">CS iLOOK Fashion</h4>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse" />
-                                    <span className="text-[9px] text-gray-300 font-semibold uppercase tracking-wider">Online</span>
-                                </div>
+                                <p className="truncate text-sm font-semibold">CS iLook Fashion</p>
+                                <p className="flex items-center gap-1.5 text-[11px] text-primary-foreground/70">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Online
+                                </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                            <button
+                        <div className="flex shrink-0 items-center">
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon"
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     setIsChatMinimized(!isChatMinimized);
                                 }}
-                                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer bg-transparent border-none"
-                                title={isChatMinimized ? "Perbesar" : "Perkecil"}
+                                className="h-8 w-8 rounded-full text-primary-foreground/70 hover:bg-primary-foreground/10 hover:text-primary-foreground"
+                                title={isChatMinimized ? 'Perbesar' : 'Perkecil'}
                             >
-                                <Minus className="w-4 h-4" />
-                            </button>
-                            <button
+                                <Minus />
+                            </Button>
+                            <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon"
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     setIsChatOpen(false);
                                     setIsChatMinimized(false);
                                 }}
-                                className="p-1.5 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer bg-transparent border-none"
+                                className="h-8 w-8 rounded-full text-primary-foreground/70 hover:bg-primary-foreground/10 hover:text-primary-foreground"
                                 title="Tutup"
                             >
-                                <X className="w-4 h-4" />
-                            </button>
+                                <X />
+                            </Button>
                         </div>
                     </div>
 
                     {!isChatMinimized && (
                         <>
-                            {/* Product Sticky Context Bar inside Chat */}
                             {chatProductContext && (
-                                <div className="p-3.5 bg-gray-55/80 backdrop-blur-xs border-b border-gray-100 flex items-center justify-between gap-3 relative animate-slide-up">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <img
-                                            src={chatProductContext.images && chatProductContext.images[0] ? chatProductContext.images[0] : FALLBACK_IMG}
-                                            alt={chatProductContext.name}
-                                            className="w-11 h-11 object-cover border border-gray-100 rounded-lg flex-shrink-0 shadow-sm"
-                                        />
-                                        <div className="min-w-0">
-                                            <p className="text-[8px] font-extrabold text-gray-400 uppercase tracking-widest">Bertanya tentang:</p>
-                                            <h5 className="text-xs font-bold text-gray-800 truncate mt-0.5">{chatProductContext.name}</h5>
-                                            <p className="text-[11px] font-black text-black mt-0.5">{formatCurrency(chatProductContext.base_price)}</p>
-                                        </div>
+                                <div className="relative flex items-center gap-3 border-b bg-secondary/60 p-3 pr-9">
+                                    <img
+                                        src={chatProductContext.images?.[0] || FALLBACK_PRODUCT_IMAGE}
+                                        alt={chatProductContext.name}
+                                        loading="lazy"
+                                        className="h-12 w-10 shrink-0 rounded-sm object-cover"
+                                    />
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Bertanya tentang</p>
+                                        <p className="truncate text-sm font-medium">{chatProductContext.name}</p>
+                                        <p className="text-xs font-semibold">{formatCurrency(chatProductContext.base_price)}</p>
                                     </div>
-                                    <button
+                                    <Button
                                         type="button"
+                                        variant="ghost"
+                                        size="icon"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             setChatProductContext(null);
                                         }}
-                                        className="absolute top-2 right-2 p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors bg-transparent border-none cursor-pointer"
+                                        className="absolute right-1.5 top-1.5 h-7 w-7 rounded-full text-muted-foreground [&_svg]:size-3.5"
                                         title="Hapus konteks"
                                     >
-                                        <X className="w-3.5 h-3.5" />
-                                    </button>
+                                        <X />
+                                    </Button>
                                 </div>
                             )}
 
-                            {/* Messages Body */}
-                            <div id="chat-body" className="flex-1 p-4 overflow-y-auto space-y-4 bg-gray-50/50 flex flex-col">
+                            <div id="chat-body" className="flex flex-1 flex-col space-y-3 overflow-y-auto overscroll-contain bg-secondary/40 p-4">
                                 {chatMessages.length === 0 ? (
-                                    <div className="flex-1 flex flex-col items-center justify-center text-center p-4">
-                                        <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-md mb-3 text-gray-300">
-                                            <MessageSquare className="w-5 h-5" />
-                                        </div>
-                                        <p className="text-xs font-bold text-gray-700">Mulai Obrolan CS</p>
-                                        <p className="text-[10px] text-gray-400 max-w-[200px] mx-auto mt-1 leading-relaxed">Hubungi admin untuk detail ketersediaan produk, ukuran, atau pengiriman.</p>
+                                    <div className="flex flex-1 flex-col items-center justify-center p-4 text-center">
+                                        <MessageSquare className="mb-3 h-6 w-6 text-muted-foreground" strokeWidth={1.5} />
+                                        <p className="font-display text-xl">Mulai Obrolan</p>
+                                        <p className="mx-auto mt-1 max-w-[220px] text-xs leading-relaxed text-muted-foreground">
+                                            Hubungi admin untuk detail ketersediaan produk, ukuran, atau pengiriman.
+                                        </p>
                                     </div>
                                 ) : (
                                     chatMessages.map((msg) => {
                                         const isMe = msg.sender_id === auth.user.id;
                                         return (
-                                            <div
-                                                key={msg.id}
-                                                className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-full`}
-                                            >
+                                            <div key={msg.id} className={cn('flex max-w-full flex-col', isMe ? 'items-end' : 'items-start')}>
                                                 <div
-                                                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-xs ${
-                                                        isMe
-                                                            ? 'bg-black text-white rounded-tr-none'
-                                                            : 'bg-white text-gray-800 border border-gray-100 rounded-tl-none'
-                                                    }`}
+                                                    className={cn(
+                                                        'max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed',
+                                                        isMe ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm border bg-card text-foreground',
+                                                    )}
                                                 >
                                                     {msg.message}
                                                 </div>
-                                                <span className="text-[8px] text-gray-400 mt-1.5 uppercase font-bold tracking-wider px-1">
+                                                <span className="mt-1 px-1 text-[10px] text-muted-foreground">
                                                     {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </span>
                                             </div>
@@ -793,45 +874,25 @@ export default function StorefrontLayout({ children }) {
                                 )}
                             </div>
 
-                            {/* Templates Toggle Bar */}
-                            <div className="px-4 py-2 bg-gray-50 flex items-center justify-between border-t border-gray-100 flex-shrink-0 select-none">
-                                <span className="text-[9px] font-extrabold text-gray-400 uppercase tracking-widest">Tanya Cepat</span>
+                            <div className="flex shrink-0 select-none items-center justify-between border-t bg-card px-4 py-2">
+                                <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Tanya Cepat</span>
                                 <button
                                     type="button"
                                     onClick={() => setShowChatTemplates(!showChatTemplates)}
-                                    className="text-[9px] font-extrabold text-black uppercase tracking-wider hover:underline cursor-pointer bg-transparent border-none"
+                                    className="text-[11px] font-medium text-foreground underline-offset-4 hover:underline"
                                 >
-                                    {showChatTemplates ? "Sembunyikan" : "Tampilkan"}
+                                    {showChatTemplates ? 'Sembunyikan' : 'Tampilkan'}
                                 </button>
                             </div>
 
-                            {/* Templates Area */}
                             {showChatTemplates && (
-                                <div className="px-4 pb-3 bg-white flex flex-wrap gap-1.5 flex-shrink-0 pt-1">
-                                    {chatTemplates.map((template, idx) => (
+                                <div className="flex shrink-0 gap-1.5 overflow-x-auto bg-card px-4 pb-3 no-scrollbar">
+                                    {CHAT_TEMPLATES.map((template) => (
                                         <button
-                                            key={idx}
+                                            key={template}
                                             type="button"
-                                            onClick={() => {
-                                                const payload = {
-                                                    message: template,
-                                                    product_id: chatProductContext?.id || null
-                                                };
-                                                axios.post('/api/chats/messages', payload)
-                                                    .then(res => {
-                                                        if (res.data.success) {
-                                                            setChatMessages(prev => [...prev, res.data.message]);
-                                                            setShowChatTemplates(false); // Auto-hide templates on send
-                                                            // Scroll to bottom
-                                                            setTimeout(() => {
-                                                                const chatBody = document.getElementById('chat-body');
-                                                                if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
-                                                            }, 50);
-                                                        }
-                                                    })
-                                                    .catch(err => console.error('Error sending template message:', err));
-                                            }}
-                                            className="px-3 py-1.5 bg-gray-50 hover:bg-black hover:text-white rounded-full text-[10px] font-semibold text-gray-600 transition-all duration-200 border border-gray-200/50 cursor-pointer max-w-[280px] truncate"
+                                            onClick={() => sendChat(template).then((ok) => ok && setShowChatTemplates(false))}
+                                            className="shrink-0 rounded-full border px-3 py-1.5 text-xs text-foreground transition-colors hover:border-foreground"
                                         >
                                             {template}
                                         </button>
@@ -839,9 +900,8 @@ export default function StorefrontLayout({ children }) {
                                 </div>
                             )}
 
-                            {/* Input Area */}
-                            <form onSubmit={handleSendChatMessage} className="p-3.5 border-t border-gray-100 bg-white flex gap-2 flex-shrink-0">
-                                <input
+                            <form onSubmit={handleSendChatMessage} className="flex shrink-0 gap-2 border-t bg-card p-3">
+                                <Input
                                     type="text"
                                     value={newMessage}
                                     onChange={(e) => setNewMessage(e.target.value)}
@@ -852,36 +912,37 @@ export default function StorefrontLayout({ children }) {
                                             handleSendChatMessage(e);
                                         }
                                     }}
-                                    placeholder="Ketik pesan..."
-                                    className="flex-1 px-4 py-2.5 border border-gray-200 text-xs focus:outline-none focus:border-black placeholder:text-gray-400 rounded-full bg-white text-[#111111] focus:ring-0"
+                                    placeholder="Ketik pesan…"
+                                    className="h-10 flex-1 rounded-full px-4 text-sm"
                                 />
-                                <button
-                                    type="submit"
-                                    className="bg-black hover:bg-gray-800 text-white p-2.5 text-xs flex items-center justify-center transition-all rounded-full cursor-pointer w-9 h-9 shadow-md flex-shrink-0"
-                                    title="Kirim"
-                                >
-                                    <Send className="w-3.5 h-3.5" />
-                                </button>
+                                <Button type="submit" size="icon" className="h-10 w-10 shrink-0 rounded-full" title="Kirim">
+                                    <Send />
+                                </Button>
                             </form>
                         </>
                     )}
                 </div>
             )}
 
-            {/* Floating Chat Trigger Button (only visible if chat window is closed and user is logged in) */}
             {auth?.user && !isChatOpen && (
-                <button
+                <Button
+                    size="icon"
                     onClick={() => setIsChatOpen(true)}
-                    className="fixed bottom-6 right-6 z-[80] w-12 h-12 bg-black text-white shadow-3xl flex items-center justify-center border border-black hover:bg-white hover:text-black transition-all duration-300 rounded-full cursor-pointer"
+                    className={cn(
+                        'fixed bottom-[76px] right-4 z-[80] h-12 w-12 rounded-full shadow-lg md:bottom-6 md:right-6 [&_svg]:size-5',
+                        // Checkout has its own fixed pay bar on mobile; keep the FAB off it.
+                        route().current('storefront.checkout') && 'hidden md:inline-flex',
+                    )}
                     title="Buka Chat CS"
                 >
-                    <MessageSquare className="w-5 h-5" />
+                    <MessageSquare />
                     {chatUnreadCount > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-black text-white shadow-md animate-pulse">
+                        <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[10px] font-semibold text-brand-foreground ring-2 ring-background">
                             {chatUnreadCount}
                         </span>
                     )}
-                </button>
+                    <span className="sr-only">Buka Chat CS</span>
+                </Button>
             )}
         </div>
     );

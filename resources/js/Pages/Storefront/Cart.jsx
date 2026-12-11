@@ -1,25 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import StorefrontLayout from '@/Layouts/StorefrontLayout';
 import { Head, Link } from '@inertiajs/react';
-import { 
-    Trash2, 
-    Plus, 
-    Minus, 
-    ShoppingBag, 
-    ArrowRight, 
-    ChevronLeft 
+import {
+    Trash2,
+    Plus,
+    Minus,
+    ShoppingBag,
+    ArrowRight,
+    ChevronLeft
 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Separator } from '@/Components/ui/separator';
+import { formatCurrency, sizedImage } from '@/lib/format';
+import Container from '@/Components/storefront/Container';
+import PageHeader from '@/Components/storefront/PageHeader';
+import EmptyState from '@/Components/storefront/EmptyState';
+import SmartImage from '@/Components/storefront/SmartImage';
 
 export default function Cart() {
     const [cartItems, setCartItems] = useState([]);
-
-    const formatCurrency = (val) => {
-        return new Intl.NumberFormat('id-ID', {
-            style: 'currency',
-            currency: 'IDR',
-            minimumFractionDigits: 0
-        }).format(val);
-    };
 
     // Load cart on mount
     useEffect(() => {
@@ -53,127 +52,132 @@ export default function Cart() {
 
     const totalWeight = cartItems.reduce((acc, item) => acc + (item.weight * item.quantity), 0);
     const subtotal = cartItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
+    const totalQty = cartItems.reduce((acc, i) => acc + i.quantity, 0);
 
     return (
         <StorefrontLayout>
             <Head title="Keranjang Belanja - iLook Fashion" />
 
-            <div className="px-10 py-10 max-w-[1280px] mx-auto space-y-6">
-                <div className="flex items-center justify-between border-b border-[#E0E0E0] pb-4">
-                    <h1 className="text-xl md:text-2xl font-extrabold tracking-widest text-[#212121] uppercase">Keranjang Belanja</h1>
-                    <Link 
+            <PageHeader
+                breadcrumbs={[{ label: 'Beranda', href: route('storefront.home') }, { label: 'Keranjang' }]}
+                title="Keranjang Belanja"
+                description={cartItems.length > 0 ? `${totalQty} item di keranjang Anda` : undefined}
+                actions={
+                    <Link
                         href={route('storefront.home')}
-                        className="inline-flex items-center gap-1.5 text-xs text-[#747878] hover:text-[#212121] transition-colors uppercase tracking-wider font-bold"
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
                     >
-                        <ChevronLeft className="w-4 h-4" />
-                        <span>Lanjut Belanja</span>
+                        <ChevronLeft className="h-4 w-4" />
+                        Lanjut belanja
                     </Link>
-                </div>
+                }
+            />
 
+            <Container className="py-10 md:py-14">
                 {cartItems.length === 0 ? (
-                    <div className="bg-white border border-[#E0E0E0] rounded-none p-12 text-center flex flex-col items-center justify-center gap-4">
-                        <div className="bg-[#f9f9f9] border border-[#E0E0E0] text-[#747878] p-4 rounded-none">
-                            <ShoppingBag className="w-8 h-8" />
-                        </div>
-                        <div>
-                            <h4 className="text-base font-bold text-[#212121] uppercase tracking-wider">Keranjang Anda Kosong</h4>
-                            <p className="text-[#747878] text-xs mt-1">Anda belum menambahkan produk apa pun ke keranjang belanja.</p>
-                        </div>
-                        <Link 
-                            href={route('storefront.home')}
-                            className="px-6 py-3 text-xs font-bold bg-[#212121] hover:opacity-90 text-white rounded-none transition-all uppercase tracking-wider"
-                        >
-                            Mulai Berbelanja
-                        </Link>
-                    </div>
+                    <EmptyState
+                        icon={ShoppingBag}
+                        title="Keranjang Anda kosong"
+                        description="Anda belum menambahkan produk apa pun ke keranjang belanja."
+                    >
+                        <Button asChild size="lg">
+                            <Link href={route('storefront.home')}>Mulai Belanja</Link>
+                        </Button>
+                    </EmptyState>
                 ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-14">
                         {/* Cart items list */}
-                        <div className="lg:col-span-8 space-y-4">
+                        <ul className="divide-y border-y lg:col-span-8">
                             {cartItems.map((item) => (
-                                <div 
-                                    key={item.variant_id} 
-                                    className="bg-white p-4 rounded-none border border-[#E0E0E0] flex items-center gap-4 text-xs"
-                                >
+                                <li key={item.variant_id} className="flex gap-4 py-5 sm:gap-6">
                                     {/* Thumb */}
-                                    <div className="w-16 h-20 rounded-none overflow-hidden bg-[#f9f9f9] border border-[#E0E0E0] flex-shrink-0">
-                                        <img src={item.image} alt={item.product_name} className="w-full h-full object-cover" />
+                                    <div className="aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-sm bg-muted sm:w-24">
+                                        <SmartImage src={sizedImage(item.image, 240)} alt={item.product_name} sizes="96px" />
                                     </div>
 
-                                    {/* Product and variant names */}
-                                    <div className="flex-grow min-w-0">
-                                        <h3 className="font-bold text-[#212121] text-sm truncate uppercase tracking-wider">{item.product_name}</h3>
-                                        <p className="text-[#747878] mt-0.5">Varian: {item.variant_name}</p>
-                                        <p className="text-[#212121] font-extrabold mt-1.5">{formatCurrency(item.price)}</p>
-                                    </div>
-
-                                    {/* Actions & total */}
-                                    <div className="flex items-center gap-4 flex-shrink-0">
-                                        {/* Qty incrementer */}
-                                        <div className="flex items-center border border-[#E0E0E0] bg-white rounded-none p-0.5">
+                                    <div className="flex min-w-0 flex-1 flex-col">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <h3 className="line-clamp-2 text-sm leading-snug text-foreground">{item.product_name}</h3>
+                                                <p className="mt-1 text-xs text-muted-foreground">Varian: {item.variant_name}</p>
+                                                <p className="mt-1.5 text-sm text-foreground">{formatCurrency(item.price)}</p>
+                                            </div>
                                             <button
-                                                onClick={() => handleQtyChange(item.variant_id, 'dec')}
-                                                className="p-1.5 text-[#212121] hover:bg-[#f9f9f9] rounded-none"
+                                                type="button"
+                                                onClick={() => handleRemoveItem(item.variant_id)}
+                                                className="-mr-2 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-brand"
+                                                title="Hapus Item"
+                                                aria-label="Hapus Item"
                                             >
-                                                <Minus className="w-3 h-3" />
-                                            </button>
-                                            <span className="w-8 text-center font-bold text-[#212121]">{item.quantity}</span>
-                                            <button
-                                                onClick={() => handleQtyChange(item.variant_id, 'inc')}
-                                                className="p-1.5 text-[#212121] hover:bg-[#f9f9f9] rounded-none"
-                                            >
-                                                <Plus className="w-3 h-3" />
+                                                <Trash2 className="h-4 w-4" />
                                             </button>
                                         </div>
 
-                                        {/* Item Total Price */}
-                                        <span className="font-extrabold text-[#212121] w-24 text-right hidden sm:inline">
-                                            {formatCurrency(item.price * item.quantity)}
-                                        </span>
+                                        <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+                                            {/* Qty stepper */}
+                                            <div className="inline-flex items-center rounded-md border bg-background">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleQtyChange(item.variant_id, 'dec')}
+                                                    className="inline-flex h-9 w-9 items-center justify-center text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+                                                    disabled={item.quantity <= 1}
+                                                    aria-label="Kurangi jumlah"
+                                                >
+                                                    <Minus className="h-3.5 w-3.5" />
+                                                </button>
+                                                <span className="w-9 text-center text-sm tabular-nums text-foreground">{item.quantity}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleQtyChange(item.variant_id, 'inc')}
+                                                    className="inline-flex h-9 w-9 items-center justify-center text-foreground transition-colors hover:bg-muted"
+                                                    aria-label="Tambah jumlah"
+                                                >
+                                                    <Plus className="h-3.5 w-3.5" />
+                                                </button>
+                                            </div>
 
-                                        {/* Trash Delete button */}
-                                        <button
-                                            onClick={() => handleRemoveItem(item.variant_id)}
-                                            className="p-2 rounded-none bg-white text-[#530A0C] border border-[#E0E0E0] hover:bg-red-50 transition-all"
-                                            title="Hapus Item"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
+                                            {/* Item total */}
+                                            <span className="text-sm font-medium tabular-nums text-foreground">
+                                                {formatCurrency(item.price * item.quantity)}
+                                            </span>
+                                        </div>
                                     </div>
-                                </div>
+                                </li>
                             ))}
-                        </div>
+                        </ul>
 
-                        {/* Order Summary Checkout Card */}
-                        <div className="lg:col-span-4 bg-white p-6 rounded-none border border-[#E0E0E0] space-y-4 text-xs text-[#747878]">
-                            <h3 className="text-sm font-extrabold text-[#212121] border-b border-[#E0E0E0] pb-2 uppercase tracking-widest">Ringkasan Belanja</h3>
-                            
-                            <div className="flex justify-between items-center">
-                                <span>Total Item</span>
-                                <span className="font-bold text-[#212121]">{cartItems.reduce((acc, i) => acc + i.quantity, 0)} Pcs</span>
+                        {/* Order summary */}
+                        <aside className="rounded-sm border bg-card p-6 lg:sticky lg:top-[calc(var(--sf-header-h)+24px)] lg:col-span-4">
+                            <h2 className="font-display text-2xl font-medium text-foreground">Ringkasan Belanja</h2>
+
+                            <dl className="mt-5 space-y-3 text-sm">
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-muted-foreground">Total item</dt>
+                                    <dd className="text-foreground">{totalQty} pcs</dd>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-muted-foreground">Total berat</dt>
+                                    <dd className="text-foreground">{(totalWeight / 1000).toFixed(2)} kg</dd>
+                                </div>
+                            </dl>
+
+                            <Separator className="my-5" />
+
+                            <div className="flex items-baseline justify-between">
+                                <span className="text-sm text-foreground">Subtotal</span>
+                                <span className="text-xl font-medium tabular-nums text-foreground">{formatCurrency(subtotal)}</span>
                             </div>
 
-                            <div className="flex justify-between items-center">
-                                <span>Total Berat</span>
-                                <span className="font-bold text-[#212121]">{(totalWeight / 1000).toFixed(2)} kg</span>
-                            </div>
-
-                            <div className="border-t border-[#E0E0E0] pt-3 flex justify-between items-baseline">
-                                <span className="text-[#212121] font-bold">Subtotal</span>
-                                <span className="text-lg font-extrabold text-[#212121]">{formatCurrency(subtotal)}</span>
-                            </div>
-
-                            <Link
-                                href={route('storefront.checkout')}
-                                className="w-full flex items-center justify-center gap-2 py-4 px-6 rounded-none text-xs font-bold bg-[#212121] hover:opacity-90 text-white transition-all uppercase tracking-wider"
-                            >
-                                <span>Lanjut ke Pembayaran</span>
-                                <ArrowRight className="w-4 h-4" />
-                            </Link>
-                        </div>
+                            <Button asChild size="lg" className="mt-6 h-12 w-full">
+                                <Link href={route('storefront.checkout')}>
+                                    <span>Lanjut ke Pembayaran</span>
+                                    <ArrowRight className="h-4 w-4" />
+                                </Link>
+                            </Button>
+                        </aside>
                     </div>
                 )}
-            </div>
+            </Container>
         </StorefrontLayout>
     );
 }

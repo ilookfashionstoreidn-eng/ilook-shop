@@ -3,14 +3,25 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, useForm, router } from '@inertiajs/react';
 import {
     Search,
-    Boxes,
     ArrowUpRight,
     ArrowDownRight,
-    Edit,
     X,
-    FileText,
     History,
 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Badge } from '@/Components/ui/badge';
+import { NativeSelect } from '@/Components/ui/native-select';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/Components/ui/card';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/Components/ui/table';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogFooter,
+    DialogTitle,
+} from '@/Components/ui/dialog';
 
 export default function Stocks({ stocks, stockLogs, filters }) {
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
@@ -61,134 +72,137 @@ export default function Stocks({ stocks, stockLogs, filters }) {
             <div className="flex flex-col gap-6">
                 {/* Header */}
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-gray-900">Manajemen Inventori & Stok</h1>
-                    <p className="text-gray-500 text-sm mt-0.5">Pantau jumlah stok masing-masing varian secara real-time, lakukan koreksi stok, dan lihat riwayat log mutasi.</p>
+                    <h1 className="text-2xl font-bold tracking-tight">Manajemen Inventori & Stok</h1>
+                    <p className="mt-0.5 text-sm text-muted-foreground">Pantau jumlah stok masing-masing varian secara real-time, lakukan koreksi stok, dan lihat riwayat log mutasi.</p>
                 </div>
 
                 {/* Main Content Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                     {/* Stocks List Card (Left/Center) */}
-                    <div className="admin-card p-6 lg:col-span-2 flex flex-col gap-5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div>
-                                <h3 className="text-lg font-bold text-gray-800">Stok per Varian</h3>
-                                <p className="text-xs text-gray-400 mt-0.5">Daftar item siap jual dan stok fisiknya</p>
+                    <Card className="lg:col-span-2">
+                        <CardHeader className="flex flex-col justify-between gap-4 space-y-0 sm:flex-row sm:items-center">
+                            <div className="space-y-1.5">
+                                <CardTitle>Stok per Varian</CardTitle>
+                                <CardDescription>Daftar item siap jual dan stok fisiknya</CardDescription>
                             </div>
 
                             {/* Search bar */}
                             <div className="relative flex items-center gap-2">
-                                <Search className="absolute left-3 w-4 h-4 text-gray-450" />
-                                <input
+                                <Search className="absolute left-3 h-4 w-4 text-muted-foreground" />
+                                <Input
                                     type="text"
                                     placeholder="Cari SKU, nama..."
                                     value={searchTerm}
                                     onChange={handleSearchChange}
                                     onKeyDown={(e) => e.key === 'Enter' && handleApplySearch()}
-                                    className="bg-white border border-gray-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-xs rounded-xl pl-9 pr-8 py-2 text-gray-800 w-full sm:w-56"
+                                    className="w-full pl-9 pr-8 sm:w-56"
                                 />
                                 {searchTerm && (
-                                    <button onClick={handleResetSearch} className="absolute right-3 text-gray-400 hover:text-gray-600">
-                                        <X className="w-3.5 h-3.5" />
+                                    <button
+                                        type="button"
+                                        onClick={handleResetSearch}
+                                        className="absolute right-3 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <X className="h-3.5 w-3.5" />
                                     </button>
                                 )}
                             </div>
-                        </div>
+                        </CardHeader>
 
-                        {/* Stocks Table */}
-                        <div className="overflow-x-auto min-w-full">
-                            <table className="min-w-full admin-table">
-                                <thead>
-                                    <tr>
-                                        <th className="text-left">Varian SKU</th>
-                                        <th className="text-left">Produk</th>
-                                        <th className="text-left">Varian</th>
-                                        <th className="text-left">Stok Saat Ini</th>
-                                        <th className="text-right">Koreksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
+                        <CardContent className="space-y-4">
+                            {/* Stocks Table */}
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Varian SKU</TableHead>
+                                        <TableHead>Produk</TableHead>
+                                        <TableHead>Varian</TableHead>
+                                        <TableHead>Stok Saat Ini</TableHead>
+                                        <TableHead className="text-right">Koreksi</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
                                     {stocks.data.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="5" className="py-6 text-center text-gray-400 font-medium">Tidak ada item ditemukan.</td>
-                                        </tr>
+                                        <TableRow>
+                                            <TableCell colSpan={5} className="py-6 text-center font-medium text-muted-foreground">Tidak ada item ditemukan.</TableCell>
+                                        </TableRow>
                                     ) : (
                                         stocks.data.map((item) => (
-                                            <tr key={item.id}>
-                                                <td className="font-mono text-xs text-gray-500 font-semibold">{item.sku}</td>
-                                                <td className="font-medium text-gray-800">{item.product ? item.product.name : 'N/A'}</td>
-                                                <td className="text-gray-500">{item.name}</td>
-                                                <td className="font-semibold">
-                                                    <span className={`px-2 py-0.5 rounded text-xs font-bold ${item.stock === 0 ? 'bg-red-50 text-red-600 border border-red-100' : item.stock <= 5 ? 'bg-amber-50 text-amber-600 border border-amber-100' : 'bg-emerald-50 text-emerald-600 border border-emerald-100'}`}>
+                                            <TableRow key={item.id}>
+                                                <TableCell className="font-mono text-xs font-semibold text-muted-foreground">{item.sku}</TableCell>
+                                                <TableCell className="font-medium">{item.product ? item.product.name : 'N/A'}</TableCell>
+                                                <TableCell className="text-muted-foreground">{item.name}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant={item.stock === 0 ? 'danger' : item.stock <= 5 ? 'warning' : 'success'}>
                                                         {item.stock} Pcs
-                                                    </span>
-                                                </td>
-                                                <td className="text-right">
-                                                    <button
-                                                        onClick={() => openAdjustModal(item)}
-                                                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 hover:text-gray-900 transition-all shadow-sm"
-                                                    >
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <Button variant="outline" size="sm" onClick={() => openAdjustModal(item)}>
                                                         Koreksi
-                                                    </button>
-                                                </td>
-                                            </tr>
+                                                    </Button>
+                                                </TableCell>
+                                            </TableRow>
                                         ))
                                     )}
-                                </tbody>
-                            </table>
-                        </div>
+                                </TableBody>
+                            </Table>
 
-                        {/* Pagination */}
-                        {stocks.links && stocks.links.length > 3 && (
-                            <div className="flex items-center justify-between border-t border-gray-100 pt-4">
-                                <span className="text-xs text-gray-400">
-                                    Halaman {stocks.current_page} dari {stocks.last_page}
-                                </span>
-                                <div className="flex items-center gap-1">
-                                    {stocks.links.filter(l => l.url).map((link) => (
-                                        <button
-                                            key={link.label}
-                                            onClick={() => router.get(link.url, { search: searchTerm }, { preserveState: true })}
-                                            dangerouslySetInnerHTML={{ __html: link.label }}
-                                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${link.active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white border-gray-200 text-gray-500 hover:text-gray-800'}`}
-                                        />
-                                    ))}
+                            {/* Pagination */}
+                            {stocks.links && stocks.links.length > 3 && (
+                                <div className="flex items-center justify-between border-t pt-4">
+                                    <span className="text-xs text-muted-foreground">
+                                        Halaman {stocks.current_page} dari {stocks.last_page}
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                        {stocks.links.filter(l => l.url).map((link) => (
+                                            <Button
+                                                key={link.label}
+                                                variant={link.active ? 'default' : 'outline'}
+                                                size="sm"
+                                                className="h-7 px-2.5"
+                                                onClick={() => router.get(link.url, { search: searchTerm }, { preserveState: true })}
+                                                dangerouslySetInnerHTML={{ __html: link.label }}
+                                            />
+                                        ))}
+                                    </div>
                                 </div>
-                            </div>
-                        )}
-                    </div>
+                            )}
+                        </CardContent>
+                    </Card>
 
                     {/* Stock Mutation Log Cards (Right Panel) */}
-                    <div className="admin-card p-6 flex flex-col gap-4 max-h-[80vh] overflow-hidden">
-                        <div className="border-b border-gray-100 pb-3 flex items-center gap-2">
-                            <History className="w-5 h-5 text-emerald-650" />
-                            <div>
-                                <h3 className="text-base font-bold text-gray-800">Log Mutasi Stok</h3>
-                                <p className="text-[10px] text-gray-400 mt-0.5">Riwayat keluar masuk barang (30 Terakhir)</p>
+                    <Card className="flex max-h-[80vh] flex-col overflow-hidden">
+                        <CardHeader className="flex flex-row items-center gap-2 space-y-0 border-b pb-4">
+                            <History className="h-5 w-5 text-muted-foreground" />
+                            <div className="space-y-1">
+                                <CardTitle className="text-base">Log Mutasi Stok</CardTitle>
+                                <CardDescription className="text-xs">Riwayat keluar masuk barang (30 Terakhir)</CardDescription>
                             </div>
-                        </div>
+                        </CardHeader>
 
-                        <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+                        <CardContent className="flex-1 space-y-3 overflow-y-auto pt-4">
                             {stockLogs.length === 0 ? (
-                                <div className="text-center text-gray-450 text-xs py-8">Belum ada mutasi stok tercatat.</div>
+                                <div className="py-8 text-center text-xs text-muted-foreground">Belum ada mutasi stok tercatat.</div>
                             ) : (
                                 stockLogs.map((log) => {
                                     const isPositive = log.change > 0;
                                     return (
-                                        <div key={log.id} className="p-3 rounded-xl bg-gray-50 border border-gray-100 space-y-2 text-xs">
+                                        <div key={log.id} className="space-y-2 rounded-lg border bg-muted/40 p-3 text-xs">
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className="font-mono text-gray-500 font-semibold">{log.sku}</span>
-                                                <span className={`flex items-center font-bold px-1.5 py-0.5 rounded text-[10px] ${isPositive ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-red-50 text-red-650 border border-red-100'}`}>
-                                                    {isPositive ? <ArrowUpRight className="w-3.5 h-3.5 mr-0.5" /> : <ArrowDownRight className="w-3.5 h-3.5 mr-0.5" />}
+                                                <span className="font-mono font-semibold text-muted-foreground">{log.sku}</span>
+                                                <Badge variant={isPositive ? 'success' : 'danger'} className="gap-0.5 px-1.5 text-[10px]">
+                                                    {isPositive ? <ArrowUpRight /> : <ArrowDownRight />}
                                                     {isPositive ? '+' : ''}{log.change}
-                                                </span>
+                                                </Badge>
                                             </div>
 
-                                            <div className="text-gray-700">
-                                                {log.product_name} · <span className="text-gray-500">{log.variant_name}</span>
+                                            <div>
+                                                {log.product_name} · <span className="text-muted-foreground">{log.variant_name}</span>
                                             </div>
 
-                                            <div className="flex items-center justify-between gap-2 border-t border-gray-200/50 pt-2 text-[10px] text-gray-400">
-                                                <span>Alasan: <span className="text-gray-600 font-medium">{log.reason}</span></span>
+                                            <div className="flex items-center justify-between gap-2 border-t pt-2 text-[10px] text-muted-foreground">
+                                                <span>Alasan: <span className="font-medium text-foreground">{log.reason}</span></span>
                                                 <span>
                                                     {new Date(log.created_at).toLocaleDateString('id-ID', {
                                                         day: '2-digit',
@@ -203,83 +217,67 @@ export default function Stocks({ stocks, stockLogs, filters }) {
                                     );
                                 })
                             )}
-                        </div>
-                    </div>
+                        </CardContent>
+                    </Card>
                 </div>
             </div>
 
             {/* ADJUST STOCK MODAL */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm" onClick={() => setIsModalOpen(false)} />
+            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Koreksi Stok Varian</DialogTitle>
+                    </DialogHeader>
 
-                    <div className="relative w-full max-w-md rounded-2xl border border-gray-100 bg-white p-6 shadow-2xl z-10">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-4">
-                            <h2 className="text-lg font-bold text-gray-900 font-outfit">
-                                Koreksi Stok Varian
-                            </h2>
-                            <button onClick={() => setIsModalOpen(false)} className="p-1 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-50 transition-colors">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
+                    {selectedVariant && (
+                        <form onSubmit={handleSaveStock} className="space-y-4 text-sm">
+                            <div className="space-y-1 rounded-lg border bg-muted/40 p-3.5">
+                                <div className="font-semibold">{selectedVariant.product?.name}</div>
+                                <div className="text-xs text-muted-foreground">Varian: <span className="font-bold text-foreground">{selectedVariant.name}</span></div>
+                                <div className="font-mono text-[10px] text-muted-foreground">SKU: {selectedVariant.sku}</div>
+                            </div>
 
-                        {selectedVariant && (
-                            <form onSubmit={handleSaveStock} className="space-y-4 text-gray-650 text-sm">
-                                <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100 space-y-1">
-                                    <div className="font-semibold text-gray-800">{selectedVariant.product?.name}</div>
-                                    <div className="text-xs text-gray-500">Varian: <span className="text-emerald-600 font-bold">{selectedVariant.name}</span></div>
-                                    <div className="text-[10px] font-mono text-gray-400">SKU: {selectedVariant.sku}</div>
-                                </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="stock-new">Jumlah Stok Baru</Label>
+                                <Input
+                                    id="stock-new"
+                                    type="number"
+                                    required
+                                    min="0"
+                                    value={data.stock}
+                                    onChange={(e) => setData('stock', parseInt(e.target.value) || 0)}
+                                    className="font-bold"
+                                />
+                                {errors.stock && <p className="text-xs text-destructive">{errors.stock}</p>}
+                            </div>
 
-                                <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-gray-450 uppercase">Jumlah Stok Baru</label>
-                                    <input
-                                        type="number"
-                                        required
-                                        min="0"
-                                        value={data.stock}
-                                        onChange={(e) => setData('stock', parseInt(e.target.value) || 0)}
-                                        className="w-full bg-white border border-gray-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm rounded-xl px-4 py-2.5 text-gray-800 font-bold"
-                                    />
-                                    {errors.stock && <p className="text-xs text-red-500 mt-1">{errors.stock}</p>}
-                                </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="stock-reason">Alasan Penyesuaian</Label>
+                                <NativeSelect
+                                    id="stock-reason"
+                                    value={data.reason}
+                                    onChange={(e) => setData('reason', e.target.value)}
+                                >
+                                    <option value="Penyesuaian Manual">Penyesuaian Manual (Stocktake)</option>
+                                    <option value="Barang Rusak / Defect">Barang Rusak / Defect</option>
+                                    <option value="Restock Penjual">Restock Barang Masuk</option>
+                                    <option value="Ginee Sync Update">Sinkronisasi Omnichannel Ginee</option>
+                                </NativeSelect>
+                                {errors.reason && <p className="text-xs text-destructive">{errors.reason}</p>}
+                            </div>
 
-                                <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-gray-450 uppercase">Alasan Penyesuaian</label>
-                                    <select
-                                        value={data.reason}
-                                        onChange={(e) => setData('reason', e.target.value)}
-                                        className="w-full bg-white border border-gray-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 text-sm rounded-xl px-4 py-2.5 text-gray-850"
-                                    >
-                                        <option value="Penyesuaian Manual">Penyesuaian Manual (Stocktake)</option>
-                                        <option value="Barang Rusak / Defect">Barang Rusak / Defect</option>
-                                        <option value="Restock Penjual">Restock Barang Masuk</option>
-                                        <option value="Ginee Sync Update">Sinkronisasi Omnichannel Ginee</option>
-                                    </select>
-                                    {errors.reason && <p className="text-xs text-red-500 mt-1">{errors.reason}</p>}
-                                </div>
-
-                                <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsModalOpen(false)}
-                                        className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-all"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={processing}
-                                        className="px-5 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition-all disabled:opacity-50"
-                                    >
-                                        Simpan Stok
-                                    </button>
-                                </div>
-                            </form>
-                        )}
-                    </div>
-                </div>
-            )}
+                            <DialogFooter className="pt-2">
+                                <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+                                    Batal
+                                </Button>
+                                <Button type="submit" disabled={processing}>
+                                    Simpan Stok
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
         </AdminLayout>
     );
 }

@@ -6,7 +6,6 @@ import {
     Edit,
     Trash2,
     Video,
-    X,
     CheckCircle,
     XCircle,
     ExternalLink,
@@ -14,11 +13,31 @@ import {
     Info,
     Tv
 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Badge } from '@/Components/ui/badge';
+import { Switch } from '@/Components/ui/switch';
+import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
+import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/Components/ui/alert-dialog';
 
 export default function Livestream({ livestreams }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editMode, setEditMode] = useState(false);
     const [currentLivestreamId, setCurrentLivestreamId] = useState(null);
+    const [deleteTargetId, setDeleteTargetId] = useState(null);
 
     const { data, setData, post, put, delete: destroy, errors, reset, processing } = useForm({
         title: '',
@@ -67,9 +86,13 @@ export default function Livestream({ livestreams }) {
     };
 
     const handleDeleteStream = (id) => {
-        if (confirm('Apakah Anda yakin ingin menghapus link livestreaming ini?')) {
-            destroy(route('admin.livestream.destroy', id));
-        }
+        setDeleteTargetId(id);
+    };
+
+    const confirmDeleteStream = () => {
+        const id = deleteTargetId;
+        setDeleteTargetId(null);
+        destroy(route('admin.livestream.destroy', id));
     };
 
     const handleToggleStatus = (stream) => {
@@ -95,95 +118,96 @@ export default function Livestream({ livestreams }) {
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-2 font-outfit">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
                             <Video className="w-6 h-6 text-emerald-600" />
                             Manajemen Livestream TikTok
                         </h1>
-                        <p className="text-gray-500 text-sm mt-0.5">Kelola tautan Livestreaming atau video dari TikTok untuk disajikan di halaman awal toko.</p>
+                        <p className="text-muted-foreground text-sm mt-0.5">Kelola tautan Livestreaming atau video dari TikTok untuk disajikan di halaman awal toko.</p>
                     </div>
-                    <button
-                        onClick={openCreateModal}
-                        className="flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-all shadow-md active:scale-[0.98]"
-                    >
-                        <Plus className="w-4.5 h-4.5" />
+                    <Button variant="success" onClick={openCreateModal}>
+                        <Plus className="w-4 h-4" />
                         <span>Tambah Livestream</span>
-                    </button>
+                    </Button>
                 </div>
 
                 {/* Info Card & Active Preview Section */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* Instructions & Help */}
                     <div className="lg:col-span-2 flex flex-col gap-6">
-                        <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 flex gap-4 text-blue-800">
-                            <Info className="w-6 h-6 flex-shrink-0 text-blue-500 mt-0.5" />
-                            <div className="space-y-2">
-                                <h3 className="font-bold text-sm">Panduan Tautan TikTok</h3>
-                                <p className="text-xs text-blue-700 leading-relaxed">
+                        <Alert variant="info">
+                            <Info className="h-4 w-4" />
+                            <AlertTitle>Panduan Tautan TikTok</AlertTitle>
+                            <AlertDescription className="space-y-2">
+                                <p className="text-xs leading-relaxed">
                                     Untuk menampilkan video atau livestreaming di halaman utama storefront, pastikan Anda menggunakan tautan dengan format berikut:
                                 </p>
-                                <ul className="list-disc list-inside text-xs text-blue-700 space-y-1 pl-1">
+                                <ul className="list-disc list-inside text-xs space-y-1 pl-1">
                                     <li><strong>TikTok Live:</strong> <code>https://www.tiktok.com/@username/live</code></li>
                                     <li><strong>TikTok Video:</strong> <code>https://www.tiktok.com/@username/video/1234567890...</code></li>
                                 </ul>
-                                <p className="text-[11px] text-blue-600 italic">
+                                <p className="text-[11px] italic">
                                     Sistem akan otomatis memparsing link yang Anda masukkan menjadi format embed responsif.
                                 </p>
-                            </div>
-                        </div>
+                            </AlertDescription>
+                        </Alert>
 
                         {/* Livestreams List Card */}
-                        <div className="admin-card p-6 flex flex-col gap-5 bg-white border border-gray-100 rounded-2xl shadow-sm">
-                            <h2 className="font-bold text-gray-800 text-[15px]">Riwayat Livestream</h2>
-                            <div className="overflow-x-auto">
-                                <table className="min-w-full divide-y divide-gray-100 text-sm text-left">
-                                    <thead>
-                                        <tr className="text-gray-400 font-bold uppercase tracking-wider text-xs">
-                                            <th className="pb-3 px-4">Judul / Label</th>
-                                            <th className="pb-3 px-4">Tautan TikTok</th>
-                                            <th className="pb-3 px-4 text-center">Tipe</th>
-                                            <th className="pb-3 px-4 text-center">Status</th>
-                                            <th className="pb-3 px-4 text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-50 text-gray-700">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-base">Riwayat Livestream</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Judul / Label</TableHead>
+                                            <TableHead>Tautan TikTok</TableHead>
+                                            <TableHead className="text-center">Tipe</TableHead>
+                                            <TableHead className="text-center">Status</TableHead>
+                                            <TableHead className="text-right">Aksi</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
                                         {livestreams.length === 0 ? (
-                                            <tr>
-                                                <td colSpan="5" className="text-center py-10 text-gray-400 font-medium">
+                                            <TableRow>
+                                                <TableCell colSpan="5" className="text-center py-10 text-muted-foreground font-medium">
                                                     Belum ada livestream terdaftar. Klik "Tambah Livestream" untuk membuat.
-                                                </td>
-                                            </tr>
+                                                </TableCell>
+                                            </TableRow>
                                         ) : (
                                             livestreams.map((stream) => (
-                                                <tr key={stream.id} className="hover:bg-gray-50/50 transition-colors">
-                                                    <td className="py-4 px-4 font-semibold text-gray-800">
+                                                <TableRow key={stream.id}>
+                                                    <TableCell className="py-4 font-semibold text-foreground">
                                                         {stream.title}
-                                                    </td>
-                                                    <td className="py-4 px-4 max-w-[200px] truncate text-gray-500">
+                                                    </TableCell>
+                                                    <TableCell className="py-4 max-w-[200px] truncate text-muted-foreground">
                                                         <a href={stream.tiktok_url} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 inline-flex items-center gap-1.5 font-mono text-xs">
                                                             {stream.tiktok_url}
                                                             <ExternalLink className="w-3 h-3 flex-shrink-0" />
                                                         </a>
-                                                    </td>
-                                                    <td className="py-4 px-4 text-center">
+                                                    </TableCell>
+                                                    <TableCell className="py-4 text-center">
                                                         {isLiveUrl(stream.tiktok_url) ? (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-700 border border-red-200">
+                                                            <Badge variant="danger" className="rounded-full">
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                                                                 Live Stream
-                                                            </span>
+                                                            </Badge>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                                                <Play className="w-3 h-3 text-indigo-500" />
+                                                            <Badge variant="indigo" className="rounded-full">
+                                                                <Play />
                                                                 Video Post
-                                                            </span>
+                                                            </Badge>
                                                         )}
-                                                    </td>
-                                                    <td className="py-4 px-4 text-center">
-                                                        <button
+                                                    </TableCell>
+                                                    <TableCell className="py-4 text-center">
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
                                                             onClick={() => handleToggleStatus(stream)}
-                                                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold transition-all border ${
+                                                            className={`h-7 rounded-full px-3 text-xs ${
                                                                 stream.is_active
-                                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70'
-                                                                    : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100/70'
+                                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 hover:text-emerald-800'
+                                                                    : 'text-muted-foreground'
                                                             }`}
                                                         >
                                                             {stream.is_active ? (
@@ -193,51 +217,55 @@ export default function Livestream({ livestreams }) {
                                                                 </>
                                                             ) : (
                                                                 <>
-                                                                    <XCircle className="w-3.5 h-3.5 text-gray-300" />
+                                                                    <XCircle className="w-3.5 h-3.5 text-muted-foreground/60" />
                                                                     <span>Tidak Aktif</span>
                                                                 </>
                                                             )}
-                                                        </button>
-                                                    </td>
-                                                    <td className="py-4 px-4 text-right">
-                                                        <div className="flex justify-end items-center gap-2">
-                                                            <button
+                                                        </Button>
+                                                    </TableCell>
+                                                    <TableCell className="py-4 text-right">
+                                                        <div className="flex justify-end items-center gap-1">
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon"
                                                                 onClick={() => openEditModal(stream)}
-                                                                className="p-1.5 text-gray-400 hover:text-emerald-600 rounded-lg hover:bg-gray-50 transition-all"
+                                                                className="h-8 w-8 text-muted-foreground hover:text-emerald-600"
                                                                 title="Edit"
                                                             >
                                                                 <Edit className="w-4 h-4" />
-                                                            </button>
-                                                            <button
+                                                            </Button>
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon"
                                                                 onClick={() => handleDeleteStream(stream.id)}
-                                                                className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-gray-50 transition-all"
+                                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
                                                                 title="Hapus"
                                                             >
                                                                 <Trash2 className="w-4 h-4" />
-                                                            </button>
+                                                            </Button>
                                                         </div>
-                                                    </td>
-                                                </tr>
+                                                    </TableCell>
+                                                </TableRow>
                                             ))
                                         )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                                    </TableBody>
+                                </Table>
+                            </CardContent>
+                        </Card>
                     </div>
 
                     {/* Preview Mockup Card */}
                     <div className="lg:col-span-1">
-                        <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm flex flex-col items-center gap-4">
+                        <Card className="p-6 flex flex-col items-center gap-4">
                             <div className="w-full flex items-center justify-between">
-                                <h2 className="font-bold text-gray-800 text-[15px] flex items-center gap-1.5">
-                                    <Tv className="w-4.5 h-4.5 text-red-500 animate-pulse" />
+                                <h2 className="font-semibold text-foreground text-base flex items-center gap-1.5">
+                                    <Tv className="w-4 h-4 text-red-500 animate-pulse" />
                                     Preview Aktif
                                 </h2>
                                 {activeStream && (
-                                    <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 font-bold rounded uppercase tracking-wider">
+                                    <Badge variant="success" className="text-[10px] uppercase tracking-wider">
                                         ON STOREFRONT
-                                    </span>
+                                    </Badge>
                                 )}
                             </div>
 
@@ -265,7 +293,7 @@ export default function Livestream({ livestreams }) {
 
                                     return (
                                         <div className="w-full flex flex-col items-center gap-4 mt-2">
-                                            <p className="text-xs text-gray-500 font-semibold text-center truncate w-full">
+                                            <p className="text-xs text-muted-foreground font-semibold text-center truncate w-full">
                                                 "{activeStream.title}"
                                             </p>
                                             
@@ -348,7 +376,7 @@ export default function Livestream({ livestreams }) {
                                                     )}
                                                 </div>
                                             </div>
-                                            <span className="text-[10px] text-gray-400 text-center px-4 leading-normal">
+                                            <span className="text-[10px] text-muted-foreground text-center px-4 leading-normal">
                                                 Ini adalah visualisasi tampilan vertical di smartphone storefront pelanggan.
                                             </span>
                                         </div>
@@ -356,115 +384,119 @@ export default function Livestream({ livestreams }) {
                                 })()
                             ) : (
                                 <div className="py-20 flex flex-col items-center justify-center text-center gap-3">
-                                    <div className="w-14 h-14 bg-gray-50 border border-gray-100 rounded-full flex items-center justify-center text-gray-300">
+                                    <div className="w-14 h-14 bg-muted border rounded-full flex items-center justify-center text-muted-foreground/50">
                                         <Video className="w-7 h-7" />
                                     </div>
                                     <div>
-                                        <p className="font-semibold text-gray-600 text-sm">Tidak Ada Stream Aktif</p>
-                                        <p className="text-xs text-gray-400 mt-1 max-w-[200px] mx-auto">
+                                        <p className="font-semibold text-foreground text-sm">Tidak Ada Stream Aktif</p>
+                                        <p className="text-xs text-muted-foreground mt-1 max-w-[200px] mx-auto">
                                             Aktifkan salah satu link livestreaming untuk menampilkan preview dan mempublikasikannya ke storefront.
                                         </p>
                                     </div>
                                 </div>
                             )}
-                        </div>
+                        </Card>
                     </div>
                 </div>
             </div>
 
             {/* Modal Tambah / Edit */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    {/* Backdrop */}
-                    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsModalOpen(false)} />
+            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {editMode ? 'Edit Tautan Livestream' : 'Tambah Tautan Livestream Baru'}
+                        </DialogTitle>
+                    </DialogHeader>
 
-                    {/* Modal Content */}
-                    <div className="relative w-full max-w-lg bg-white rounded-2xl border border-gray-100 shadow-2xl p-6 flex flex-col gap-5 z-10 animate-in fade-in zoom-in-95 duration-200">
-                        {/* Title bar */}
-                        <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-                            <h3 className="text-base font-bold text-gray-900 font-outfit">
-                                {editMode ? 'Edit Tautan Livestream' : 'Tambah Tautan Livestream Baru'}
-                            </h3>
-                            <button
-                                onClick={() => setIsModalOpen(false)}
-                                className="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition-all"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                    {/* Form */}
+                    <form onSubmit={handleSaveStream} className="flex flex-col gap-4">
+                        {/* Title field */}
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="stream_title" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Judul / Label Identifikasi</Label>
+                            <Input
+                                id="stream_title"
+                                type="text"
+                                placeholder="Contoh: Live TikTok Promo Awal Bulan"
+                                value={data.title}
+                                onChange={e => setData('title', e.target.value)}
+                                required
+                            />
+                            {errors.title && (
+                                <span className="text-xs text-destructive font-medium">{errors.title}</span>
+                            )}
                         </div>
 
-                        {/* Form */}
-                        <form onSubmit={handleSaveStream} className="flex flex-col gap-4">
-                            {/* Title field */}
-                            <div className="flex flex-col gap-1.5">
-                                <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Judul / Label Identifikasi</label>
-                                <input
-                                    type="text"
-                                    placeholder="Contoh: Live TikTok Promo Awal Bulan"
-                                    value={data.title}
-                                    onChange={e => setData('title', e.target.value)}
-                                    className="px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:border-emerald-500 focus:bg-white focus:outline-none transition-all text-gray-800"
-                                    required
-                                />
-                                {errors.title && (
-                                    <span className="text-xs text-red-500 font-medium">{errors.title}</span>
-                                )}
-                            </div>
+                        {/* URL field */}
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="stream_url" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tautan TikTok (Live / Video)</Label>
+                            <Input
+                                id="stream_url"
+                                type="url"
+                                placeholder="https://www.tiktok.com/@username/live"
+                                value={data.tiktok_url}
+                                onChange={e => setData('tiktok_url', e.target.value)}
+                                className="font-mono text-xs"
+                                required
+                            />
+                            {errors.tiktok_url && (
+                                <span className="text-xs text-destructive font-medium">{errors.tiktok_url}</span>
+                            )}
+                        </div>
 
-                            {/* URL field */}
-                            <div className="flex flex-col gap-1.5">
-                                <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Tautan TikTok (Live / Video)</label>
-                                <input
-                                    type="url"
-                                    placeholder="https://www.tiktok.com/@username/live"
-                                    value={data.tiktok_url}
-                                    onChange={e => setData('tiktok_url', e.target.value)}
-                                    className="px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:border-emerald-500 focus:bg-white focus:outline-none transition-all font-mono text-xs text-gray-800"
-                                    required
-                                />
-                                {errors.tiktok_url && (
-                                    <span className="text-xs text-red-500 font-medium">{errors.tiktok_url}</span>
-                                )}
+                        {/* Active Toggle Switch */}
+                        <div className="flex items-center justify-between p-3.5 bg-muted/50 rounded-lg border mt-2">
+                            <div className="flex flex-col">
+                                <Label htmlFor="stream_is_active" className="text-xs font-semibold text-foreground">Set Aktif Langsung</Label>
+                                <span className="text-[10px] text-muted-foreground">Aktifkan link ini di storefront (menonaktifkan link lain).</span>
                             </div>
+                            <Switch
+                                id="stream_is_active"
+                                checked={!!data.is_active}
+                                onCheckedChange={(checked) => setData('is_active', checked)}
+                                className="data-[state=checked]:bg-emerald-500"
+                            />
+                        </div>
 
-                            {/* Active Toggle Switch */}
-                            <div className="flex items-center justify-between p-3.5 bg-gray-50 rounded-xl border border-gray-200/50 mt-2">
-                                <div className="flex flex-col">
-                                    <span className="text-xs font-bold text-gray-800">Set Aktif Langsung</span>
-                                    <span className="text-[10px] text-gray-400">Aktifkan link ini di storefront (menonaktifkan link lain).</span>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer select-none">
-                                    <input
-                                        type="checkbox"
-                                        checked={data.is_active}
-                                        onChange={e => setData('is_active', e.target.checked)}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500" />
-                                </label>
-                            </div>
+                        {/* Submit Button */}
+                        <DialogFooter className="pt-4 border-t mt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setIsModalOpen(false)}
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="success"
+                                disabled={processing}
+                                className="min-w-[100px]"
+                            >
+                                {processing ? 'Menyimpan...' : 'Simpan'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
-                            {/* Submit Button */}
-                            <div className="flex justify-end gap-2 pt-4 border-t border-gray-100 mt-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(false)}
-                                    className="px-4 py-2.5 text-xs font-bold text-gray-500 hover:text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all"
-                                >
-                                    Batal
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={processing}
-                                    className="px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all shadow-md flex items-center justify-center min-w-[100px]"
-                                >
-                                    {processing ? 'Menyimpan...' : 'Simpan'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            {/* Delete confirmation */}
+            <AlertDialog open={deleteTargetId !== null} onOpenChange={(open) => { if (!open) setDeleteTargetId(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus Livestream</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Apakah Anda yakin ingin menghapus link livestreaming ini?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Batal</AlertDialogCancel>
+                        <AlertDialogAction variant="destructive" onClick={confirmDeleteStream}>
+                            Hapus
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </AdminLayout>
     );
 }

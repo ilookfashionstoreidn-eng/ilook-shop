@@ -9,19 +9,114 @@ import {
     CreditCard,
     Clock,
     CheckCircle2,
+    Check,
     XCircle,
     Copy,
     RefreshCw,
     Shield,
-    ChevronRight,
     Loader2,
     Upload,
     Building2,
     FileText,
     Star,
-    X,
+    ExternalLink,
 } from 'lucide-react';
 import axios from 'axios';
+import { Button } from '@/Components/ui/button';
+import { Badge } from '@/Components/ui/badge';
+import { Alert, AlertDescription } from '@/Components/ui/alert';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
+import { Separator } from '@/Components/ui/separator';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/Components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/Components/ui/alert-dialog';
+import Container from '@/Components/storefront/Container';
+import PageHeader from '@/Components/storefront/PageHeader';
+import { formatCurrency } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+// Editorial helpers
+const labelCls = 'block text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground';
+
+/** Thin-bordered panel with a quiet header row. */
+function Panel({ icon: Icon, title, action, children, className, bodyClassName }) {
+    return (
+        <section className={cn('border bg-card', className)}>
+            <header className="flex items-center justify-between gap-3 border-b px-5 py-4">
+                <div className="flex items-center gap-2.5">
+                    {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
+                    <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground">{title}</h2>
+                </div>
+                {action}
+            </header>
+            <div className={cn('px-5 py-5', bodyClassName)}>{children}</div>
+        </section>
+    );
+}
+
+/** Order progress: vertical list on mobile, horizontal line from sm: up. */
+function OrderProgress({ steps, currentStep }) {
+    return (
+        <ol className="flex flex-col gap-4 sm:flex-row sm:gap-0">
+            {steps.map((s, idx) => {
+                const done = currentStep > s.step;
+                const reached = currentStep >= s.step;
+                const isLast = idx === steps.length - 1;
+                return (
+                    <li key={s.step} className="relative flex items-center gap-3 sm:flex-1 sm:flex-col sm:items-start sm:gap-2.5">
+                        {/* connector */}
+                        {!isLast && (
+                            <span
+                                aria-hidden
+                                className={cn(
+                                    'absolute left-[11px] top-6 h-[calc(100%-8px)] w-px sm:left-6 sm:right-0 sm:top-[11px] sm:h-px sm:w-auto',
+                                    done ? 'bg-foreground' : 'bg-border',
+                                )}
+                            />
+                        )}
+                        <span
+                            className={cn(
+                                'relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium tabular-nums',
+                                reached ? 'border-foreground bg-foreground text-background' : 'border-border bg-background text-muted-foreground',
+                            )}
+                        >
+                            {done ? <Check className="h-3 w-3" /> : s.step}
+                        </span>
+                        <span className={cn('text-xs leading-snug sm:pr-3', reached ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+                            {s.label}
+                        </span>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+function SummaryRow({ label, children, className }) {
+    return (
+        <div className={cn('flex items-start justify-between gap-4', className)}>
+            <span className="text-muted-foreground">{label}</span>
+            <span className="text-right tabular-nums">{children}</span>
+        </div>
+    );
+}
 
 export default function OrderDetail({ order: initialOrder, midtransClientKey, midtransSnapUrl, reviewedProductIds = [] }) {
     const [order, setOrder] = useState(initialOrder);
@@ -32,6 +127,7 @@ export default function OrderDetail({ order: initialOrder, midtransClientKey, mi
 
     // Rating & Complete Order states
     const [completing, setCompleting] = useState(false);
+    const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
     const [submittingReview, setSubmittingReview] = useState(false);
     const [reviewModalOpen, setReviewModalOpen] = useState(false);
     const [reviewProduct, setReviewProduct] = useState(null);
@@ -118,9 +214,6 @@ export default function OrderDetail({ order: initialOrder, midtransClientKey, mi
         }
     }, [order.id, order.shipping?.tracking_number]);
 
-    const formatCurrency = (val) =>
-        new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(val);
-
     const formatDate = (dateStr) =>
         new Date(dateStr).toLocaleDateString('id-ID', {
             day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -182,13 +275,17 @@ export default function OrderDetail({ order: initialOrder, midtransClientKey, mi
         }
     };
 
+    // Opens the confirmation dialog (replaces window.confirm)
     const handleCompleteOrder = () => {
-        if (confirm('Apakah Anda yakin ingin menyelesaikan pesanan ini?')) {
-            setCompleting(true);
-            router.post(route('storefront.order.complete', order.id), {}, {
-                onFinish: () => setCompleting(false),
-            });
-        }
+        setConfirmCompleteOpen(true);
+    };
+
+    const confirmCompleteOrder = () => {
+        setConfirmCompleteOpen(false);
+        setCompleting(true);
+        router.post(route('storefront.order.complete', order.id), {}, {
+            onFinish: () => setCompleting(false),
+        });
     };
 
     const handleOpenReviewModal = (product) => {
@@ -216,13 +313,13 @@ export default function OrderDetail({ order: initialOrder, midtransClientKey, mi
     };
 
     const statusMap = {
-        pending_payment: { label: 'Menunggu Pembayaran', color: 'text-amber-600 bg-amber-50 border-amber-200', icon: Clock, step: 1 },
-        paid:            { label: 'Lunas — Menunggu Proses', color: 'text-blue-600 bg-blue-50 border-blue-200', icon: CheckCircle2, step: 2 },
-        processing:      { label: 'Sedang Diproses', color: 'text-purple-600 bg-purple-50 border-purple-200', icon: RefreshCw, step: 3 },
-        shipped:         { label: 'Dalam Pengiriman', color: 'text-indigo-600 bg-indigo-50 border-indigo-200', icon: Truck, step: 4 },
-        delivered:       { label: 'Terkirim', color: 'text-green-600 bg-green-50 border-green-200', icon: CheckCircle2, step: 5 },
-        completed:       { label: 'Pesanan Selesai', color: 'text-green-700 bg-green-100 border-green-300', icon: CheckCircle2, step: 6 },
-        cancelled:       { label: 'Dibatalkan', color: 'text-red-600 bg-red-50 border-red-200', icon: XCircle, step: 0 },
+        pending_payment: { label: 'Menunggu Pembayaran', variant: 'warning', icon: Clock, step: 1 },
+        paid:            { label: 'Lunas — Menunggu Proses', variant: 'info', icon: CheckCircle2, step: 2 },
+        processing:      { label: 'Sedang Diproses', variant: 'info', icon: RefreshCw, step: 3 },
+        shipped:         { label: 'Dalam Pengiriman', variant: 'info', icon: Truck, step: 4 },
+        delivered:       { label: 'Terkirim', variant: 'success', icon: CheckCircle2, step: 5 },
+        completed:       { label: 'Pesanan Selesai', variant: 'success', icon: CheckCircle2, step: 6 },
+        cancelled:       { label: 'Dibatalkan', variant: 'danger', icon: XCircle, step: 0 },
     };
 
     const currentStatus = statusMap[order.status] || statusMap['pending_payment'];
@@ -238,522 +335,515 @@ export default function OrderDetail({ order: initialOrder, midtransClientKey, mi
 
     const isCancelled = order.status === 'cancelled';
     const currentStep = currentStatus.step;
+    const isPaid = order.payment_status === 'paid';
 
     return (
         <StorefrontLayout>
             <Head title={`Detail Pesanan ${order.order_number}`} />
 
-            <div className="px-4 sm:px-10 py-10 max-w-[1100px] mx-auto space-y-6">
+            <PageHeader
+                breadcrumbs={[
+                    { label: 'Pesanan Saya', href: route('storefront.my-orders') },
+                    { label: `#${order.order_number}` },
+                ]}
+                eyebrow="Detail pesanan"
+                title={
+                    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="break-all">{order.order_number}</span>
+                        <button
+                            type="button"
+                            onClick={() => handleCopy(order.order_number)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                            aria-label="Salin nomor pesanan"
+                            title="Salin nomor pesanan"
+                        >
+                            {copied ? <Check className="h-4 w-4 text-green-700" /> : <Copy className="h-4 w-4" />}
+                        </button>
+                    </span>
+                }
+                description={`Dibuat ${formatDate(order.created_at)}`}
+                actions={
+                    <Badge variant={currentStatus.variant} className="gap-1.5 rounded-md px-3 py-1 text-xs font-medium [&_svg]:size-3.5">
+                        <StatusIcon />
+                        {currentStatus.label}
+                    </Badge>
+                }
+            />
 
-                {/* Back + Title */}
-                <div className="flex items-center gap-3">
-                    <Link
-                        href={route('storefront.my-orders')}
-                        className="p-2 border border-[#E0E0E0] hover:border-[#212121] transition-colors text-[#747878] hover:text-[#212121]"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
-                    </Link>
-                    <div>
-                        <h1 className="text-base font-extrabold tracking-widest text-[#212121] uppercase">Detail Pesanan</h1>
-                        <p className="text-[9px] text-[#747878] mt-0.5 flex items-center gap-1">
-                            <span>{order.order_number}</span>
-                            <button onClick={() => handleCopy(order.order_number)} className="ml-1 text-[#747878] hover:text-[#212121]">
-                                {copied ? <CheckCircle2 className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-                            </button>
-                        </p>
-                    </div>
+            <Container className="py-8 md:py-12">
+                {/* Status progress */}
+                <div className="mb-8 border-b pb-8">
+                    {isCancelled ? (
+                        <div className="flex items-start gap-3 text-sm">
+                            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                            <p className="leading-relaxed text-muted-foreground">
+                                Pesanan ini <span className="font-medium text-foreground">dibatalkan</span>.
+                            </p>
+                        </div>
+                    ) : (
+                        <OrderProgress steps={steps} currentStep={currentStep} />
+                    )}
                 </div>
 
-                {/* Status Banner */}
-                <div className={`flex items-center justify-between p-4 border ${currentStatus.color} rounded-none flex-wrap gap-3`}>
-                    <div className="flex items-center gap-3">
-                        <StatusIcon className="w-5 h-5" />
-                        <div>
-                            <p className="text-xs font-extrabold uppercase tracking-widest">{currentStatus.label}</p>
-                            <p className="text-[10px] mt-0.5 opacity-75">{formatDate(order.created_at)}</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                        {order.payment_status !== 'paid' && !isCancelled && (
-                            <>
-                                {order.payment_method !== 'manual_transfer' ? (
-                                    <>
-                                        <button
-                                            onClick={handleSyncStatus}
-                                            disabled={syncing}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 border border-current text-[10px] font-bold uppercase tracking-wider hover:bg-white/50 transition-all disabled:opacity-50"
-                                        >
-                                            <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin' : ''}`} />
-                                            {syncing ? 'Mengecek...' : 'Cek Status'}
-                                        </button>
-                                        <button
-                                            id="btn-retry-payment"
-                                            onClick={handleRetryPayment}
-                                            disabled={retryLoading}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#212121] text-white text-[10px] font-bold uppercase tracking-wider hover:opacity-90 transition-all disabled:opacity-50"
-                                        >
-                                            {retryLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CreditCard className="w-3 h-3" />}
-                                            Bayar Sekarang
-                                        </button>
-                                    </>
-                                ) : (
-                                    <span className="text-[10px] font-bold bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1.5">
-                                        TRANSFER MANUAL BANK
-                                    </span>
-                                )}
-                            </>
-                        )}
-                        {['shipped', 'delivered'].includes(order.status) && (
-                            <button
-                                onClick={handleCompleteOrder}
-                                disabled={completing}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-green-700 hover:bg-green-800 text-white text-[10px] font-bold uppercase tracking-wider transition-all disabled:opacity-50"
-                            >
-                                {completing ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
-                                Selesaikan Pesanan
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Progress Steps */}
-                {!isCancelled && (
-                    <div className="bg-white border border-[#E0E0E0] p-5">
-                        <div className="flex items-center">
-                            {steps.map((s, idx) => (
-                                <React.Fragment key={s.step}>
-                                    <div className="flex flex-col items-center gap-1.5 flex-1">
-                                        <div className={`w-6 h-6 rounded-full flex items-center justify-center border-2 text-[10px] font-bold transition-all ${
-                                            currentStep >= s.step
-                                                ? 'bg-[#212121] border-[#212121] text-white'
-                                                : 'border-[#E0E0E0] bg-white text-[#747878]'
-                                        }`}>
-                                            {currentStep > s.step ? <CheckCircle2 className="w-3 h-3" /> : s.step}
-                                        </div>
-                                        <span className={`text-[8px] font-bold text-center leading-tight ${currentStep >= s.step ? 'text-[#212121]' : 'text-[#747878]'}`}>
-                                            {s.label}
-                                        </span>
-                                    </div>
-                                    {idx < steps.length - 1 && (
-                                        <div className={`h-0.5 flex-1 mb-5 transition-all ${currentStep > s.step ? 'bg-[#212121]' : 'bg-[#E0E0E0]'}`} />
-                                    )}
-                                </React.Fragment>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-10">
                     {/* LEFT: Items + Shipping Info */}
-                    <div className="md:col-span-2 space-y-5">
+                    <div className="space-y-6">
                         {/* Items */}
-                        <div className="bg-white border border-[#E0E0E0]">
-                            <div className="px-5 py-3.5 border-b border-[#E0E0E0] flex items-center gap-2">
-                                <Package className="w-4 h-4 text-[#212121]" />
-                                <span className="text-xs font-extrabold uppercase tracking-widest text-[#212121]">Item Pesanan</span>
-                            </div>
-                            <div className="divide-y divide-[#E0E0E0]">
+                        <Panel icon={Package} title="Item pesanan" bodyClassName="p-0">
+                            <ul className="divide-y">
                                 {order.items?.map((item) => (
-                                    <div key={item.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-xs font-bold text-[#212121] uppercase tracking-wider truncate">{item.product_name}</p>
-                                            <p className="text-[10px] text-[#747878] mt-0.5">
+                                    <li key={item.id} className="flex items-start justify-between gap-4 px-5 py-4">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-sm font-medium text-foreground">{item.product_name}</p>
+                                            <p className="mt-1 text-xs text-muted-foreground">
                                                 Varian: {item.variant_label} &nbsp;·&nbsp; Qty: {item.quantity}
                                             </p>
-                                            <p className="text-[10px] text-[#747878]">
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
                                                 Harga satuan: {formatCurrency(item.unit_price)}
                                             </p>
                                             {['completed', 'delivered'].includes(order.status) && item.variant?.product && (
-                                                <div className="mt-2.5">
+                                                <div className="mt-3">
                                                     {reviewedProductIds.includes(item.variant.product.id) ? (
-                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[9px] font-bold text-green-700 bg-green-50 border border-green-200 uppercase tracking-widest">
-                                                            <CheckCircle2 className="w-3.5 h-3.5" /> Sudah Diulas
-                                                        </span>
+                                                        <Badge variant="success" className="gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium [&_svg]:size-3.5">
+                                                            <CheckCircle2 /> Sudah diulas
+                                                        </Badge>
                                                     ) : (
-                                                        <button
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
                                                             onClick={() => handleOpenReviewModal(item.variant.product)}
-                                                            className="px-3.5 py-1 text-[9px] font-bold text-black border border-black hover:bg-black hover:text-white transition-all uppercase tracking-widest"
+                                                            className="h-8 gap-1.5 rounded-md text-xs [&_svg]:size-3.5"
                                                         >
-                                                            Beri Ulasan
-                                                        </button>
+                                                            <Star /> Beri ulasan
+                                                        </Button>
                                                     )}
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="text-right flex-shrink-0">
-                                            <p className="text-sm font-extrabold text-[#212121]">
-                                                {formatCurrency(item.subtotal || item.unit_price * item.quantity)}
-                                            </p>
-                                        </div>
-                                    </div>
+                                        <p className="shrink-0 text-sm font-medium tabular-nums text-foreground">
+                                            {formatCurrency(item.subtotal || item.unit_price * item.quantity)}
+                                        </p>
+                                    </li>
                                 ))}
-                            </div>
-                        </div>
+                            </ul>
+                        </Panel>
 
                         {/* Manual Transfer Info */}
                         {order.payment_method === 'manual_transfer' && (
-                            <div className="bg-white border border-[#E0E0E0] p-5 space-y-4 text-xs">
-                                <div className="border-b border-[#E0E0E0] pb-2 flex items-center gap-2">
-                                    <Building2 className="w-4 h-4 text-[#212121]" />
-                                    <span className="text-xs font-extrabold uppercase tracking-widest text-[#212121]">Informasi Transfer Bank</span>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <div className="bg-gray-50 border border-[#E0E0E0] p-3.5 space-y-2">
-                                        <p className="text-[#747878] leading-relaxed">
+                            <Panel icon={Building2} title="Informasi transfer bank">
+                                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                                    <div className="space-y-4 border bg-secondary/50 p-4 text-sm">
+                                        <p className="leading-relaxed text-muted-foreground">
                                             Silakan transfer ke rekening resmi berikut sebesar:
                                         </p>
                                         <div>
-                                            <span className="text-[9px] text-[#747878] uppercase font-bold tracking-wider block">Total Transfer</span>
-                                            <span className="text-base font-extrabold text-[#530A0C]">{formatCurrency(order.total_amount)}</span>
+                                            <span className={labelCls}>Total transfer</span>
+                                            <span className="mt-1 block font-display text-2xl font-medium tabular-nums text-brand">
+                                                {formatCurrency(order.total_amount)}
+                                            </span>
                                         </div>
                                         {order.bank_account ? (
-                                            <div className="pt-2 border-t border-[#E0E0E0] space-y-1">
+                                            <dl className="space-y-3 border-t pt-4">
                                                 <div>
-                                                    <span className="text-[9px] text-[#747878] uppercase font-bold tracking-wider block">Bank Tujuan</span>
-                                                    <span className="font-extrabold text-xs text-[#212121]">{order.bank_account.bank_name}</span>
+                                                    <dt className={labelCls}>Bank tujuan</dt>
+                                                    <dd className="mt-0.5 font-medium text-foreground">{order.bank_account.bank_name}</dd>
                                                 </div>
                                                 <div>
-                                                    <span className="text-[9px] text-[#747878] uppercase font-bold tracking-wider block">Nomor Rekening</span>
-                                                    <span className="font-mono text-xs font-extrabold text-[#212121]">{order.bank_account.account_number}</span>
+                                                    <dt className={labelCls}>Nomor rekening</dt>
+                                                    <dd className="mt-0.5 font-mono font-medium tracking-wide text-foreground">{order.bank_account.account_number}</dd>
                                                 </div>
                                                 <div>
-                                                    <span className="text-[9px] text-[#747878] uppercase font-bold tracking-wider block">Atas Nama</span>
-                                                    <span className="font-bold text-[#212121]">{order.bank_account.account_holder}</span>
+                                                    <dt className={labelCls}>Atas nama</dt>
+                                                    <dd className="mt-0.5 text-foreground">{order.bank_account.account_holder}</dd>
                                                 </div>
-                                            </div>
+                                            </dl>
                                         ) : (
-                                            <p className="text-red-600 font-bold text-[10px]">Data rekening tidak ditemukan.</p>
+                                            <p className="text-xs font-medium text-brand">Data rekening tidak ditemukan.</p>
                                         )}
                                     </div>
 
-                                    <div className="space-y-3">
-                                        <span className="text-[9px] text-[#747878] uppercase font-bold tracking-wider block">Bukti Transfer</span>
-                                        
+                                    <div className="space-y-4">
+                                        <span className={labelCls}>Bukti transfer</span>
+
                                         {order.payment_proof ? (
-                                            <div className="space-y-2">
-                                                <div className="p-2.5 bg-green-50 border border-green-200 text-green-700 rounded-none flex items-start gap-1.5">
-                                                    <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                                                    <div>
-                                                        <p className="font-bold">Bukti sudah diunggah</p>
-                                                        <p className="text-[9px] opacity-95">Admin sedang memverifikasi pembayaran Anda.</p>
-                                                    </div>
-                                                </div>
-                                                <div className="border border-[#E0E0E0] p-2 bg-gray-50 flex items-center justify-between">
-                                                    <span className="text-[9px] text-[#747878] font-mono truncate">File bukti transfer</span>
-                                                    <a 
-                                                        href={order.payment_proof} 
-                                                        target="_blank" 
+                                            <div className="space-y-3">
+                                                <Alert variant="success" className="rounded-md text-sm">
+                                                    <CheckCircle2 className="h-4 w-4" />
+                                                    <AlertDescription>
+                                                        <p className="font-medium">Bukti sudah diunggah</p>
+                                                        <p className="mt-0.5 text-xs opacity-90">Admin sedang memverifikasi pembayaran Anda.</p>
+                                                    </AlertDescription>
+                                                </Alert>
+                                                <div className="flex items-center justify-between gap-3 border px-3 py-2.5">
+                                                    <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                                                        <FileText className="h-4 w-4 shrink-0" />
+                                                        <span className="truncate">File bukti transfer</span>
+                                                    </span>
+                                                    <a
+                                                        href={order.payment_proof}
+                                                        target="_blank"
                                                         rel="noreferrer"
-                                                        className="text-[9px] font-extrabold uppercase tracking-wider text-[#212121] hover:underline"
+                                                        className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline"
                                                     >
-                                                        Buka Bukti
+                                                        Buka bukti <ExternalLink className="h-3 w-3" />
                                                     </a>
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-none">
-                                                Belum mengunggah bukti pembayaran. Silakan transfer lalu unggah bukti di bawah.
-                                            </div>
+                                            <Alert variant="warning" className="rounded-md">
+                                                <AlertDescription className="text-xs leading-relaxed">
+                                                    Belum mengunggah bukti pembayaran. Silakan transfer lalu unggah bukti di bawah.
+                                                </AlertDescription>
+                                            </Alert>
                                         )}
 
                                         {order.payment_status !== 'paid' && (
-                                            <form onSubmit={handleUploadProof} className="space-y-2 pt-1">
-                                                <input 
-                                                    type="file" 
-                                                    required
-                                                    onChange={handleFileChange}
-                                                    accept="image/*,application/pdf"
-                                                    className="w-full bg-white border border-[#E0E0E0] p-1.5 text-[10px] focus:outline-none focus:border-[#212121]"
-                                                />
-                                                {uploadError && <p className="text-[10px] text-red-600 font-bold">{uploadError}</p>}
-                                                <button
+                                            <form onSubmit={handleUploadProof} className="space-y-3">
+                                                <div className="space-y-2">
+                                                    <Label htmlFor="order-payment-proof" className="text-xs">Unggah file (maks. 2MB)</Label>
+                                                    <Input
+                                                        id="order-payment-proof"
+                                                        type="file"
+                                                        required
+                                                        onChange={handleFileChange}
+                                                        accept="image/*,application/pdf"
+                                                        className="h-auto cursor-pointer rounded-md p-2 text-xs file:mr-3 file:text-xs file:font-medium"
+                                                    />
+                                                    {uploadError && <p className="text-xs font-medium text-destructive">{uploadError}</p>}
+                                                </div>
+                                                <Button
                                                     type="submit"
                                                     disabled={uploading || !proofFile}
-                                                    className="w-full flex items-center justify-center gap-1.5 py-2 bg-[#212121] text-white text-[10px] font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all"
+                                                    className="h-11 w-full gap-2 rounded-md"
                                                 >
                                                     {uploading ? (
-                                                        <><Loader2 className="w-3 h-3 animate-spin" /><span>Mengunggah...</span></>
+                                                        <><Loader2 className="animate-spin" /><span>Mengunggah...</span></>
                                                     ) : (
-                                                        <><Upload className="w-3.5 h-3.5" /><span>Kirim Bukti</span></>
+                                                        <><Upload /><span>Kirim bukti</span></>
                                                     )}
-                                                </button>
+                                                </Button>
                                             </form>
                                         )}
                                     </div>
                                 </div>
-                            </div>
+                            </Panel>
                         )}
 
                         {/* Shipping Info */}
                         {order.shipping && (
-                            <div className="bg-white border border-[#E0E0E0]">
-                                <div className="px-5 py-3.5 border-b border-[#E0E0E0] flex items-center gap-2">
-                                    <MapPin className="w-4 h-4 text-[#212121]" />
-                                    <span className="text-xs font-extrabold uppercase tracking-widest text-[#212121]">Alamat Pengiriman</span>
-                                </div>
-                                <div className="px-5 py-4 text-xs space-y-1.5">
-                                    <p className="font-bold text-[#212121]">{order.shipping.recipient_name}</p>
-                                    <p className="text-[#747878]">{order.shipping.phone}</p>
-                                    <p className="text-[#747878]">{order.shipping.address}</p>
+                            <Panel icon={MapPin} title="Alamat pengiriman">
+                                <div className="space-y-1 text-sm leading-relaxed">
+                                    <p className="font-medium text-foreground">{order.shipping.recipient_name}</p>
+                                    <p className="text-muted-foreground">{order.shipping.phone}</p>
+                                    <p className="text-muted-foreground">{order.shipping.address}</p>
                                     {(order.shipping.kelurahan || order.shipping.kecamatan) && (
-                                        <p className="text-[#747878]">
+                                        <p className="text-muted-foreground">
                                             {[order.shipping.kelurahan, order.shipping.kecamatan].filter(Boolean).join(', ')}
                                         </p>
                                     )}
-                                    <p className="text-[#747878]">{order.shipping.city}, {order.shipping.province} {order.shipping.postal_code}</p>
+                                    <p className="text-muted-foreground">{order.shipping.city}, {order.shipping.province} {order.shipping.postal_code}</p>
                                     {order.shipping.latitude && order.shipping.longitude && (
                                         <a
                                             href={`https://www.openstreetmap.org/?mlat=${order.shipping.latitude}&mlon=${order.shipping.longitude}#map=17/${order.shipping.latitude}/${order.shipping.longitude}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#530A0C] underline underline-offset-2"
+                                            className="inline-flex items-center gap-1.5 pt-1 text-xs font-medium text-foreground underline underline-offset-4"
                                         >
-                                            <MapPin className="w-3 h-3" /> Lihat di Peta
+                                            <MapPin className="h-3.5 w-3.5" /> Lihat di peta
                                         </a>
                                     )}
-
-                                    <div className="pt-2 mt-2 border-t border-[#E0E0E0] flex items-center gap-2 flex-wrap">
-                                        <Truck className="w-3.5 h-3.5 text-[#212121]" />
-                                        <span className="font-bold text-[#212121]">{order.shipping.courier?.toUpperCase()} {order.shipping.service}</span>
-                                        {order.shipping.tracking_number && (
-                                            <div className="flex items-center gap-1 ml-2">
-                                                <span className="text-[10px] text-[#747878]">Resi:</span>
-                                                <span className="text-[10px] font-extrabold text-[#530A0C]">{order.shipping.tracking_number}</span>
-                                                <button onClick={() => handleCopy(order.shipping.tracking_number)} className="text-[#747878] hover:text-[#212121]">
-                                                    <Copy className="w-3 h-3" />
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
                                 </div>
-                            </div>
+
+                                <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-4 text-sm">
+                                    <span className="inline-flex items-center gap-2 font-medium text-foreground">
+                                        <Truck className="h-4 w-4 text-muted-foreground" />
+                                        {order.shipping.courier?.toUpperCase()} {order.shipping.service}
+                                    </span>
+                                    {order.shipping.tracking_number && (
+                                        <span className="inline-flex items-center gap-1.5 text-xs">
+                                            <span className="text-muted-foreground">Resi:</span>
+                                            <span className="font-mono font-medium text-foreground">{order.shipping.tracking_number}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCopy(order.shipping.tracking_number)}
+                                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                                                aria-label="Salin nomor resi"
+                                            >
+                                                <Copy className="h-3.5 w-3.5" />
+                                            </button>
+                                        </span>
+                                    )}
+                                </div>
+                            </Panel>
                         )}
 
                         {/* Tracking Timeline */}
                         {order.shipping?.tracking_number && (
-                            <div className="bg-white border border-[#E0E0E0]">
-                                <div className="px-5 py-3.5 border-b border-[#E0E0E0] flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <Truck className="w-4 h-4 text-[#212121]" />
-                                        <span className="text-xs font-extrabold uppercase tracking-widest text-[#212121]">Lacak Pengiriman</span>
-                                    </div>
-                                    <button 
-                                        onClick={fetchTracking} 
+                            <Panel
+                                icon={Truck}
+                                title="Lacak pengiriman"
+                                action={
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={fetchTracking}
                                         disabled={loadingTracking}
-                                        className="text-[10px] font-extrabold uppercase tracking-wider text-[#747878] hover:text-[#212121] flex items-center gap-1 transition-colors"
+                                        className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
                                     >
-                                        <RefreshCw className={`w-3 h-3 ${loadingTracking ? 'animate-spin' : ''}`} />
+                                        <RefreshCw className={loadingTracking ? 'animate-spin' : ''} />
                                         {loadingTracking ? 'Memperbarui...' : 'Perbarui'}
-                                    </button>
-                                </div>
-
-                                <div className="px-5 py-4">
-                                    {loadingTracking && !trackingData ? (
-                                        <div className="py-6 flex flex-col items-center justify-center gap-2 text-[#747878]">
-                                            <Loader2 className="w-6 h-6 animate-spin text-[#212121]" />
-                                            <span className="text-[10px] font-bold uppercase tracking-wider">Menghubungkan ke Kurir...</span>
-                                        </div>
-                                    ) : trackingError ? (
-                                        <div className="py-4 text-center">
-                                            <p className="text-xs text-red-600 font-bold">{trackingError}</p>
-                                            <button 
-                                                onClick={fetchTracking}
-                                                className="mt-2 px-3 py-1.5 bg-[#212121] text-white text-[10px] font-bold uppercase tracking-wider hover:opacity-90 transition-all"
-                                            >
-                                                Coba Lagi
-                                            </button>
-                                        </div>
-                                    ) : trackingData ? (
-                                        <div className="space-y-4">
-                                            {/* Summary */}
-                                            <div className="p-3 bg-[#f9f9f9] border border-[#E0E0E0] text-[11px] flex justify-between items-center flex-wrap gap-2">
-                                                <div>
-                                                    <span className="text-[#747878] font-bold uppercase tracking-wider block text-[9px]">Status</span>
-                                                    <span className={`font-extrabold tracking-widest text-xs ${
-                                                        trackingData.summary?.status === 'DELIVERED' ? 'text-green-700' : 'text-[#530A0C]'
-                                                    }`}>
-                                                        {trackingData.summary?.status || 'DALAM PROSES'}
-                                                    </span>
-                                                </div>
-                                                <div className="text-right">
-                                                    <span className="text-[#747878] font-bold uppercase tracking-wider block text-[9px]">Resi / Kurir</span>
-                                                    <span className="font-extrabold text-[#212121]">
-                                                        {trackingData.summary?.waybill_number} ({trackingData.summary?.courier_name})
-                                                    </span>
-                                                </div>
+                                    </Button>
+                                }
+                            >
+                                {loadingTracking && !trackingData ? (
+                                    <div className="flex flex-col items-center justify-center gap-2 py-6 text-muted-foreground">
+                                        <Loader2 className="h-5 w-5 animate-spin" />
+                                        <span className="text-xs">Menghubungkan ke kurir...</span>
+                                    </div>
+                                ) : trackingError ? (
+                                    <div className="py-4 text-center">
+                                        <p className="text-sm text-destructive">{trackingError}</p>
+                                        <Button size="sm" variant="outline" onClick={fetchTracking} className="mt-3 rounded-md">
+                                            Coba lagi
+                                        </Button>
+                                    </div>
+                                ) : trackingData ? (
+                                    <div className="space-y-5">
+                                        {/* Summary */}
+                                        <div className="flex flex-wrap items-start justify-between gap-3 border bg-secondary/50 px-4 py-3 text-sm">
+                                            <div>
+                                                <span className={labelCls}>Status</span>
+                                                <span className={cn(
+                                                    'mt-0.5 block font-medium',
+                                                    trackingData.summary?.status === 'DELIVERED' ? 'text-green-700' : 'text-foreground',
+                                                )}>
+                                                    {trackingData.summary?.status || 'DALAM PROSES'}
+                                                </span>
                                             </div>
-
-                                            {/* Vertical Timeline */}
-                                            <div className="relative border-l border-[#E0E0E0] ml-3 pl-5 py-2 space-y-5">
-                                                {trackingData.history?.map((event, idx) => {
-                                                    const isLatest = idx === 0;
-                                                    return (
-                                                        <div key={idx} className="relative">
-                                                            {/* Dot indicator */}
-                                                            <span className={`absolute -left-[26px] top-1.5 w-3.5 h-3.5 rounded-none flex items-center justify-center border ${
-                                                                isLatest 
-                                                                    ? 'bg-[#212121] border-[#212121]' 
-                                                                    : 'bg-white border-[#E0E0E0]'
-                                                            }`}>
-                                                                {isLatest && <span className="w-1.5 h-1.5 bg-white" />}
-                                                            </span>
-
-                                                            <div>
-                                                                <span className="text-[9px] font-bold text-[#747878] uppercase tracking-wider block">
-                                                                    {event.date} &nbsp;·&nbsp; {event.time}
-                                                                </span>
-                                                                <p className={`text-xs mt-1 ${isLatest ? 'font-bold text-[#212121]' : 'text-[#747878]'}`}>
-                                                                    {event.description}
-                                                                </p>
-                                                                {event.location && (
-                                                                    <span className="mt-1 inline-block bg-[#f0f0f0] text-[#747878] text-[8px] font-bold px-1.5 py-0.5 uppercase tracking-wider">
-                                                                        {event.location}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
+                                            <div className="text-right">
+                                                <span className={labelCls}>Resi / kurir</span>
+                                                <span className="mt-0.5 block font-medium text-foreground">
+                                                    {trackingData.summary?.waybill_number} ({trackingData.summary?.courier_name})
+                                                </span>
                                             </div>
+                                        </div>
 
-                                            {trackingData.is_mock && (
-                                                <p className="text-[9px] text-amber-600 font-bold bg-amber-50 border border-amber-200 p-2 text-center uppercase tracking-wider">
-                                                    * Menampilkan data simulasi pelacakan kurir (demo mode)
-                                                </p>
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <div className="py-4 text-center text-[#747878] text-xs">
-                                            Tidak ada riwayat pengiriman ditemukan.
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
+                                        {/* Vertical Timeline */}
+                                        <ol className="relative ml-1.5 space-y-6 border-l py-1 pl-6">
+                                            {trackingData.history?.map((event, idx) => {
+                                                const isLatest = idx === 0;
+                                                return (
+                                                    <li key={idx} className="relative">
+                                                        <span
+                                                            aria-hidden
+                                                            className={cn(
+                                                                'absolute -left-[29px] top-1 h-2.5 w-2.5 rounded-full border',
+                                                                isLatest ? 'border-foreground bg-foreground' : 'border-border bg-background',
+                                                            )}
+                                                        />
+                                                        <p className="text-[11px] tabular-nums text-muted-foreground">
+                                                            {event.date} &nbsp;·&nbsp; {event.time}
+                                                        </p>
+                                                        <p className={cn('mt-1 text-sm leading-relaxed', isLatest ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+                                                            {event.description}
+                                                        </p>
+                                                        {event.location && (
+                                                            <Badge variant="muted" className="mt-1.5 rounded-md px-2 py-0.5 text-[11px] font-normal">
+                                                                {event.location}
+                                                            </Badge>
+                                                        )}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ol>
+
+                                        {trackingData.is_mock && (
+                                            <p className="border-t pt-3 text-center text-[11px] text-muted-foreground">
+                                                * Menampilkan data simulasi pelacakan kurir (demo mode)
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <p className="py-4 text-center text-sm text-muted-foreground">
+                                        Tidak ada riwayat pengiriman ditemukan.
+                                    </p>
+                                )}
+                            </Panel>
                         )}
                     </div>
 
-                    {/* RIGHT: Payment Summary */}
-                    <div className="space-y-5">
-                        <div className="bg-white border border-[#E0E0E0]">
-                            <div className="px-5 py-3.5 border-b border-[#E0E0E0] flex items-center gap-2">
-                                <CreditCard className="w-4 h-4 text-[#212121]" />
-                                <span className="text-xs font-extrabold uppercase tracking-widest text-[#212121]">Ringkasan Bayar</span>
-                            </div>
-                            <div className="px-5 py-4 space-y-2.5 text-xs">
-                                <div className="flex justify-between">
-                                    <span className="text-[#747878]">Subtotal</span>
-                                    <span className="font-bold text-[#212121]">{formatCurrency(order.subtotal)}</span>
-                                </div>
+                    {/* RIGHT: Payment Summary + actions (sticky on desktop) */}
+                    <aside className="space-y-4 lg:sticky lg:top-[calc(var(--sf-header-h)+24px)] lg:self-start">
+                        <Panel icon={CreditCard} title="Ringkasan pembayaran">
+                            <div className="space-y-3 text-sm">
+                                <SummaryRow label="Subtotal">{formatCurrency(order.subtotal)}</SummaryRow>
                                 {order.coupon_discount > 0 && (
-                                    <div className="flex justify-between text-green-700 font-semibold">
-                                        <span>Potongan Kupon ({order.coupon_code})</span>
-                                        <span>-{formatCurrency(order.coupon_discount)}</span>
-                                    </div>
+                                    <SummaryRow label={`Potongan kupon (${order.coupon_code})`} className="[&>span]:text-green-700">
+                                        -{formatCurrency(order.coupon_discount)}
+                                    </SummaryRow>
                                 )}
-                                <div className="flex justify-between">
-                                    <span className="text-[#747878]">Ongkos Kirim</span>
-                                    <span className="font-bold text-[#212121]">{formatCurrency(order.shipping_cost)}</span>
-                                </div>
+                                <SummaryRow label="Ongkos kirim">{formatCurrency(order.shipping_cost)}</SummaryRow>
                                 {order.tax_amount > 0 && (
-                                    <div className="flex justify-between">
-                                        <span>
-                                            PPN
-                                            {order.tax_charged_to === 'seller' && <span className="text-[9px] text-[#747878] font-normal uppercase tracking-wider block sm:inline sm:ml-1">(Ditanggung Seller)</span>}
+                                    <SummaryRow
+                                        label={
+                                            <>
+                                                PPN
+                                                {order.tax_charged_to === 'seller' && <span className="block text-[11px]">(Ditanggung seller)</span>}
+                                            </>
+                                        }
+                                    >
+                                        <span className={order.tax_charged_to === 'seller' ? 'text-muted-foreground line-through' : ''}>
+                                            {formatCurrency(order.tax_amount)}
                                         </span>
-                                        <span className={`font-bold ${order.tax_charged_to === 'seller' ? 'text-[#747878] line-through' : 'text-[#212121]'}`}>{formatCurrency(order.tax_amount)}</span>
-                                    </div>
+                                    </SummaryRow>
                                 )}
                                 {order.admin_fee > 0 && (
-                                    <div className="flex justify-between">
-                                        <span>
-                                            Biaya Admin
-                                            {order.admin_fee_charged_to === 'seller' && <span className="text-[9px] text-[#747878] font-normal uppercase tracking-wider block sm:inline sm:ml-1">(Ditanggung Seller)</span>}
+                                    <SummaryRow
+                                        label={
+                                            <>
+                                                Biaya admin
+                                                {order.admin_fee_charged_to === 'seller' && <span className="block text-[11px]">(Ditanggung seller)</span>}
+                                            </>
+                                        }
+                                    >
+                                        <span className={order.admin_fee_charged_to === 'seller' ? 'text-muted-foreground line-through' : ''}>
+                                            {formatCurrency(order.admin_fee)}
                                         </span>
-                                        <span className={`font-bold ${order.admin_fee_charged_to === 'seller' ? 'text-[#747878] line-through' : 'text-[#212121]'}`}>{formatCurrency(order.admin_fee)}</span>
-                                    </div>
+                                    </SummaryRow>
                                 )}
-                                <div className="border-t border-[#E0E0E0] pt-2.5 flex justify-between items-baseline">
-                                    <span className="font-bold text-[#212121]">Total</span>
-                                    <span className="text-base font-extrabold text-[#530A0C]">{formatCurrency(order.total_amount)}</span>
+                                <Separator className="!my-4" />
+                                <div className="flex items-baseline justify-between gap-4">
+                                    <span className="font-medium text-foreground">Total</span>
+                                    <span className="font-display text-2xl font-medium tabular-nums text-foreground">
+                                        {formatCurrency(order.total_amount)}
+                                    </span>
                                 </div>
+
                                 {order.payment_method && (
-                                    <div className="pt-2 border-t border-[#E0E0E0]">
-                                        <p className="text-[10px] text-[#747878] uppercase tracking-wider">Metode Bayar</p>
-                                        <p className="font-bold text-[#212121] mt-1">
+                                    <div className="border-t pt-3">
+                                        <p className={labelCls}>Metode bayar</p>
+                                        <p className="mt-1 text-foreground">
                                             {order.payment_method === 'manual_transfer' ? 'Transfer Bank Manual' : order.payment_method}
                                             {order.bank_account && ` (${order.bank_account.bank_name})`}
                                         </p>
                                     </div>
                                 )}
 
-                                {/* Payment status badge */}
-                                <div className={`mt-3 pt-3 border-t border-[#E0E0E0] flex items-center gap-2 ${
-                                    order.payment_status === 'paid' ? 'text-green-700' : 'text-amber-600'
-                                }`}>
-                                    {order.payment_status === 'paid' ? (
-                                        <CheckCircle2 className="w-4 h-4" />
-                                    ) : (
-                                        <Clock className="w-4 h-4" />
-                                    )}
-                                    <span className="text-[10px] font-bold uppercase tracking-wider">
-                                        {order.payment_status === 'paid' ? 'Pembayaran Lunas' : 'Menunggu Pembayaran'}
-                                    </span>
+                                <div className="flex items-center gap-2 border-t pt-3">
+                                    <Badge variant={isPaid ? 'success' : 'warning'} className="gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium [&_svg]:size-3.5">
+                                        {isPaid ? <CheckCircle2 /> : <Clock />}
+                                        {isPaid ? 'Pembayaran lunas' : 'Menunggu pembayaran'}
+                                    </Badge>
                                 </div>
                             </div>
-                        </div>
 
-                        {/* Security badge */}
-                        <div className="flex items-center gap-2 p-3 border border-[#E0E0E0] bg-[#f9f9f9] text-[9px] text-[#747878]">
-                            <Shield className="w-4 h-4 text-[#212121] flex-shrink-0" />
-                            <span>Pembayaran diproses oleh <strong className="text-[#212121]">Midtrans</strong> — PCI DSS Certified</span>
-                        </div>
+                            {/* Actions */}
+                            {((order.payment_status !== 'paid' && !isCancelled) || ['shipped', 'delivered'].includes(order.status)) && (
+                                <div className="mt-5 space-y-2.5 border-t pt-5">
+                                    {order.payment_status !== 'paid' && !isCancelled && (
+                                        order.payment_method !== 'manual_transfer' ? (
+                                            <>
+                                                <Button
+                                                    id="btn-retry-payment"
+                                                    size="lg"
+                                                    onClick={handleRetryPayment}
+                                                    disabled={retryLoading}
+                                                    className="h-12 w-full gap-2 rounded-md"
+                                                >
+                                                    {retryLoading ? <Loader2 className="animate-spin" /> : <CreditCard />}
+                                                    Bayar sekarang
+                                                </Button>
+                                                <Button
+                                                    variant="outline"
+                                                    onClick={handleSyncStatus}
+                                                    disabled={syncing}
+                                                    className="h-11 w-full gap-2 rounded-md"
+                                                >
+                                                    <RefreshCw className={syncing ? 'animate-spin' : ''} />
+                                                    {syncing ? 'Mengecek...' : 'Cek status'}
+                                                </Button>
+                                            </>
+                                        ) : (
+                                            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                                                <Building2 className="h-3.5 w-3.5" />
+                                                Transfer manual bank — unggah bukti di bagian transfer.
+                                            </p>
+                                        )
+                                    )}
+                                    {['shipped', 'delivered'].includes(order.status) && (
+                                        <Button
+                                            size="lg"
+                                            onClick={handleCompleteOrder}
+                                            disabled={completing}
+                                            className="h-12 w-full gap-2 rounded-md"
+                                        >
+                                            {completing ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+                                            Selesaikan pesanan
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </Panel>
+
+                        {/* Security note */}
+                        <p className="flex items-center gap-2 px-1 text-[11px] leading-relaxed text-muted-foreground">
+                            <Shield className="h-3.5 w-3.5 shrink-0" />
+                            <span>Pembayaran diproses oleh <span className="font-medium text-foreground">Midtrans</span> — PCI DSS Certified</span>
+                        </p>
 
                         {/* Back link */}
-                        <Link
-                            href={route('storefront.my-orders')}
-                            className="flex items-center justify-center gap-2 w-full py-2.5 border border-[#E0E0E0] text-[#747878] hover:text-[#212121] hover:border-[#212121] text-xs font-bold uppercase tracking-wider transition-all"
-                        >
-                            <ArrowLeft className="w-3.5 h-3.5" />
-                            Kembali ke Pesanan Saya
-                        </Link>
-                    </div>
+                        <Button asChild variant="outline" className="h-11 w-full gap-2 rounded-md">
+                            <Link href={route('storefront.my-orders')}>
+                                <ArrowLeft />
+                                Kembali ke Pesanan Saya
+                            </Link>
+                        </Button>
+                    </aside>
                 </div>
-            </div>
+            </Container>
+
+            {/* COMPLETE ORDER CONFIRMATION */}
+            <AlertDialog open={confirmCompleteOpen} onOpenChange={setConfirmCompleteOpen}>
+                <AlertDialogContent className="rounded-md">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle className="font-display text-2xl font-medium">
+                            Selesaikan pesanan
+                        </AlertDialogTitle>
+                        <AlertDialogDescription className="text-sm">
+                            Apakah Anda yakin ingin menyelesaikan pesanan ini?
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="rounded-md">Batal</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmCompleteOrder} className="rounded-md">
+                            Selesaikan pesanan
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* REVIEW MODAL */}
-            {reviewModalOpen && reviewProduct && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    {/* Backdrop */}
-                    <div 
-                        className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-                        onClick={() => setReviewModalOpen(false)}
-                    />
+            <Dialog
+                open={reviewModalOpen && !!reviewProduct}
+                onOpenChange={(open) => { if (!open) setReviewModalOpen(false); }}
+            >
+                {reviewProduct && (
+                    <DialogContent className="max-w-md rounded-md">
+                        <DialogHeader className="pr-8 text-left">
+                            <p className={labelCls}>Beri ulasan produk</p>
+                            <DialogTitle className="font-display text-2xl font-medium leading-tight">
+                                {reviewProduct.name}
+                            </DialogTitle>
+                            <DialogDescription className="text-sm">
+                                Bagikan pengalaman Anda dengan produk ini.
+                            </DialogDescription>
+                        </DialogHeader>
 
-                    {/* Modal Box */}
-                    <div className="relative w-full max-w-md bg-white border border-[#E0E0E0] p-6 shadow-2xl z-10 flex flex-col rounded-none animate-slide-up">
-                        {/* Header */}
-                        <div className="flex items-center justify-between border-b border-[#E0E0E0] pb-3.5 mb-5">
-                            <div>
-                                <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#212121]">Beri Ulasan Produk</h3>
-                                <p className="text-[10px] text-[#747878] uppercase mt-0.5 tracking-wider font-semibold truncate max-w-[280px]">
-                                    {reviewProduct.name}
-                                </p>
-                            </div>
-                            <button 
-                                onClick={() => setReviewModalOpen(false)} 
-                                className="p-1.5 text-[#747878] hover:text-[#212121] transition-colors border border-[#E0E0E0] hover:bg-gray-50"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        {/* Form */}
                         <form onSubmit={handleSubmitReview} className="space-y-5">
                             {/* Stars Rating Selector */}
                             <div className="space-y-2">
-                                <label className="text-[9px] font-bold text-[#747878] uppercase tracking-wider block">Rating Bintang</label>
-                                <div className="flex items-center gap-2">
+                                <Label className="text-xs">Rating</Label>
+                                <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
                                     {[1, 2, 3, 4, 5].map((star) => (
                                         <button
                                             key={star}
@@ -761,71 +851,74 @@ export default function OrderDetail({ order: initialOrder, midtransClientKey, mi
                                             onClick={() => setReviewRating(star)}
                                             onMouseEnter={() => setHoverRating(star)}
                                             onMouseLeave={() => setHoverRating(0)}
-                                            className="p-1 transition-transform duration-150 active:scale-95"
+                                            className="rounded-md p-1"
+                                            aria-label={`${star} bintang`}
                                         >
                                             <Star
-                                                className={`w-8 h-8 transition-colors duration-150 ${
+                                                className={cn(
+                                                    'h-7 w-7 transition-colors',
                                                     (hoverRating || reviewRating) >= star
                                                         ? 'fill-amber-400 text-amber-400'
-                                                        : 'text-gray-300'
-                                                }`}
+                                                        : 'text-muted-foreground/40',
+                                                )}
                                             />
                                         </button>
                                     ))}
-                                    <span className="text-xs font-bold text-[#212121] ml-2">
-                                        {reviewRating === 5 && 'Sangat Puas ⭐⭐⭐⭐⭐'}
-                                        {reviewRating === 4 && 'Puas ⭐⭐⭐⭐'}
-                                        {reviewRating === 3 && 'Cukup ⭐⭐⭐'}
-                                        {reviewRating === 2 && 'Buruk ⭐⭐'}
-                                        {reviewRating === 1 && 'Sangat Buruk ⭐'}
+                                    <span className="ml-2 text-sm text-foreground">
+                                        {reviewRating === 5 && 'Sangat Puas'}
+                                        {reviewRating === 4 && 'Puas'}
+                                        {reviewRating === 3 && 'Cukup'}
+                                        {reviewRating === 2 && 'Buruk'}
+                                        {reviewRating === 1 && 'Sangat Buruk'}
                                     </span>
                                 </div>
                             </div>
 
                             {/* Comment */}
-                            <div className="space-y-1.5">
-                                <label className="text-[9px] font-bold text-[#747878] uppercase tracking-wider block">Ulasan Anda (Opsional)</label>
-                                <textarea
+                            <div className="space-y-2">
+                                <Label htmlFor="review_comment" className="text-xs">Ulasan Anda (opsional)</Label>
+                                <Textarea
+                                    id="review_comment"
                                     rows="4"
                                     value={reviewComment}
                                     onChange={(e) => setReviewComment(e.target.value)}
                                     placeholder="Ceritakan pengalaman Anda mengenai produk ini..."
                                     maxLength="1000"
-                                    className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 p-3 text-xs text-[#212121] placeholder-[#747878] rounded-none outline-none resize-none font-sans"
+                                    className="resize-none rounded-md text-sm"
                                 />
-                                <div className="text-right text-[9px] text-[#747878] font-mono">
+                                <div className="text-right text-[11px] tabular-nums text-muted-foreground">
                                     {reviewComment.length}/1000 karakter
                                 </div>
                             </div>
 
-                            {/* Action Buttons */}
-                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E0E0E0]">
-                                <button
+                            <DialogFooter className="gap-2 border-t pt-4 sm:gap-0">
+                                <Button
                                     type="button"
+                                    variant="outline"
                                     onClick={() => setReviewModalOpen(false)}
-                                    className="px-5 py-2.5 border border-[#E0E0E0] text-[#747878] hover:text-[#212121] hover:border-[#212121] text-[10px] font-bold uppercase tracking-wider transition-all"
+                                    className="rounded-md"
                                 >
                                     Batal
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                     type="submit"
                                     disabled={submittingReview}
-                                    className="px-5 py-2.5 bg-[#212121] hover:opacity-90 text-white text-[10px] font-bold uppercase tracking-wider transition-all disabled:opacity-50 flex items-center gap-1.5"
+                                    className="gap-2 rounded-md"
                                 >
                                     {submittingReview ? (
                                         <>
-                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            <Loader2 className="animate-spin" />
                                             <span>Mengirim...</span>
                                         </>
                                     ) : (
-                                        <span>Kirim Ulasan</span>
+                                        <span>Kirim ulasan</span>
                                     )}
-                                </button>
-                            </div>
+                                </Button>
+                            </DialogFooter>
                         </form>
-                    </div>
-                </div>
-            )}
+                    </DialogContent>
+                )}
+            </Dialog>
         </StorefrontLayout>
     );
 }

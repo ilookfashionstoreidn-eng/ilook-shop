@@ -1,7 +1,22 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import AddressMapPicker from '@/Components/AddressMapPicker';
+import { MapPin } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { NativeSelect } from '@/Components/ui/native-select';
+import { Textarea } from '@/Components/ui/textarea';
+import { cn } from '@/lib/utils';
+
+// Leaflet (map picker) is heavy — split it out and only load it when the user asks for the map.
+const AddressMapPicker = lazy(() => import('@/Components/AddressMapPicker'));
+
+// Storefront quiet editorial look (thin borders, serif section title).
+const labelCls = '';
+const fieldCls = 'h-11';
+const errorCls = 'text-xs text-destructive';
 
 export default function UpdateShippingForm({ provinces = [], className = '' }) {
     const user = usePage().props.auth.user;
@@ -25,6 +40,8 @@ export default function UpdateShippingForm({ provinces = [], className = '' }) {
     // picking a new province (should reset the city) vs. the initial load
     // for a province the user already had saved (should keep it selected).
     const [hasMountedCities, setHasMountedCities] = useState(false);
+    const [showMap, setShowMap] = useState(false);
+    const hasPinnedLocation = Boolean(data.latitude && data.longitude);
 
     useEffect(() => {
         if (!data.rajaongkir_province_id) {
@@ -86,131 +103,156 @@ export default function UpdateShippingForm({ provinces = [], className = '' }) {
     };
 
     return (
-        <section className={className}>
-            <header className="border-b border-[#E0E0E0] pb-3 flex flex-col">
-                <h2 className="text-sm font-extrabold tracking-wider text-[#212121] uppercase">
-                    Alamat Pengiriman
-                </h2>
-                <p className="text-xs text-[#747878] mt-1">
-                    Simpan alamat pengiriman utama Anda di sini.
-                </p>
-            </header>
+        <Card className={cn('rounded-md shadow-none', className)}>
+            <form onSubmit={submit}>
+                <CardHeader className="p-6 sm:p-8">
+                    <CardTitle className="font-display text-2xl font-medium tracking-normal">
+                        Alamat Pengiriman
+                    </CardTitle>
+                    <CardDescription className="leading-relaxed">
+                        Simpan alamat pengiriman utama Anda di sini.
+                    </CardDescription>
+                </CardHeader>
 
-            <form onSubmit={submit} className="mt-6 space-y-5">
-                <AddressMapPicker
-                    latitude={data.latitude}
-                    longitude={data.longitude}
-                    onLocationSelect={handleMapLocationSelect}
-                />
-
-                <div>
-                    <label htmlFor="address" className="text-[10px] text-[#747878] font-bold uppercase tracking-wider">Alamat Lengkap</label>
-                    <textarea
-                        id="address"
-                        rows="3"
-                        required
-                        placeholder="Tuliskan nama jalan, nomor rumah, RT/RW..."
-                        value={data.address}
-                        onChange={(e) => setData('address', e.target.value)}
-                        className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 rounded-none p-2.5 text-[#212121] text-xs mt-1 font-sans"
-                    />
-                    {errors.address && <p className="text-xs text-red-500 mt-1 font-bold uppercase tracking-wider">{errors.address}</p>}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                    <div>
-                        <label htmlFor="kelurahan" className="text-[10px] text-[#747878] font-bold uppercase tracking-wider">Kelurahan / Desa</label>
-                        <input
-                            id="kelurahan"
-                            type="text"
-                            required
-                            placeholder="Contoh: Kebon Jeruk"
-                            value={data.kelurahan}
-                            onChange={(e) => setData('kelurahan', e.target.value)}
-                            className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 rounded-none p-2.5 text-[#212121] text-xs mt-1"
-                        />
-                        {errors.kelurahan && <p className="text-xs text-red-500 mt-1 font-bold uppercase tracking-wider">{errors.kelurahan}</p>}
-                    </div>
-
-                    <div>
-                        <label htmlFor="kecamatan" className="text-[10px] text-[#747878] font-bold uppercase tracking-wider">Kecamatan</label>
-                        <input
-                            id="kecamatan"
-                            type="text"
-                            required
-                            placeholder="Contoh: Kebon Jeruk"
-                            value={data.kecamatan}
-                            onChange={(e) => setData('kecamatan', e.target.value)}
-                            className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 rounded-none p-2.5 text-[#212121] text-xs mt-1"
-                        />
-                        {errors.kecamatan && <p className="text-xs text-red-500 mt-1 font-bold uppercase tracking-wider">{errors.kecamatan}</p>}
-                    </div>
-
-                    <div>
-                        <label htmlFor="province" className="text-[10px] text-[#747878] font-bold uppercase tracking-wider">Provinsi</label>
-                        <select
-                            id="province"
-                            required
-                            value={data.rajaongkir_province_id}
-                            onChange={handleProvinceChange}
-                            className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 rounded-none p-2.5 text-[#212121] text-xs mt-1"
+                <CardContent className="space-y-4 px-6 pb-8 sm:px-8">
+                    {showMap ? (
+                        <Suspense
+                            fallback={<div className="flex h-64 items-center justify-center rounded-md border bg-muted text-sm text-muted-foreground">Memuat peta...</div>}
                         >
-                            <option value="">Pilih Provinsi</option>
-                            {provinces.map((p) => (
-                                <option key={p.province_id} value={p.province_id}>{p.province}</option>
-                            ))}
-                        </select>
-                        {errors.rajaongkir_province_id && <p className="text-xs text-red-500 mt-1 font-bold uppercase tracking-wider">{errors.rajaongkir_province_id}</p>}
-                    </div>
+                            <AddressMapPicker
+                                latitude={data.latitude}
+                                longitude={data.longitude}
+                                onLocationSelect={handleMapLocationSelect}
+                            />
+                        </Suspense>
+                    ) : (
+                        <div className="flex flex-col gap-3 rounded-md border bg-secondary/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-start gap-3">
+                                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                                <div className="text-sm">
+                                    <p className="font-medium text-foreground">Titik lokasi di peta</p>
+                                    <p className="text-muted-foreground">
+                                        {hasPinnedLocation
+                                            ? `Tersimpan: ${Number(data.latitude).toFixed(5)}, ${Number(data.longitude).toFixed(5)}`
+                                            : 'Belum ada titik lokasi.'}
+                                    </p>
+                                </div>
+                            </div>
+                            <Button type="button" variant="outline" onClick={() => setShowMap(true)} className="shrink-0">
+                                {hasPinnedLocation ? 'Ubah di peta' : 'Pilih di peta'}
+                            </Button>
+                        </div>
+                    )}
 
-                    <div>
-                        <label htmlFor="city" className="text-[10px] text-[#747878] font-bold uppercase tracking-wider">Kota / Kabupaten</label>
-                        <select
-                            id="city"
+                    <div className="space-y-2">
+                        <Label htmlFor="address" className={labelCls}>Alamat Lengkap</Label>
+                        <Textarea
+                            id="address"
+                            rows="3"
                             required
-                            disabled={!data.rajaongkir_province_id || loadingCities}
-                            value={data.rajaongkir_city_id}
-                            onChange={handleCityChange}
-                            className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 rounded-none p-2.5 text-[#212121] text-xs mt-1 disabled:opacity-40"
-                        >
-                            <option value="">{loadingCities ? 'Memuat kota...' : 'Pilih Kota'}</option>
-                            {cities.map((c) => (
-                                <option key={c.city_id} value={c.city_id}>{c.type ? `${c.type} ${c.city_name}` : c.city_name}</option>
-                            ))}
-                        </select>
-                        {errors.rajaongkir_city_id && <p className="text-xs text-red-500 mt-1 font-bold uppercase tracking-wider">{errors.rajaongkir_city_id}</p>}
-                    </div>
-
-                    <div>
-                        <label htmlFor="postal_code" className="text-[10px] text-[#747878] font-bold uppercase tracking-wider">Kode Pos</label>
-                        <input
-                            id="postal_code"
-                            type="text"
-                            required
-                            value={data.postal_code}
-                            onChange={(e) => setData('postal_code', e.target.value)}
-                            className="w-full bg-white border border-[#E0E0E0] focus:border-[#212121] focus:ring-0 rounded-none p-2.5 text-[#212121] text-xs mt-1"
+                            placeholder="Tuliskan nama jalan, nomor rumah, RT/RW..."
+                            value={data.address}
+                            onChange={(e) => setData('address', e.target.value)}
+                            className="font-sans"
                         />
-                        {errors.postal_code && <p className="text-xs text-red-500 mt-1 font-bold uppercase tracking-wider">{errors.postal_code}</p>}
+                        {errors.address && <p className={errorCls}>{errors.address}</p>}
                     </div>
-                </div>
 
-                <div className="flex items-center gap-4">
-                    <button
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="kelurahan" className={labelCls}>Kelurahan / Desa</Label>
+                            <Input
+                                id="kelurahan"
+                                type="text"
+                                required
+                                placeholder="Contoh: Kebon Jeruk"
+                                value={data.kelurahan}
+                                onChange={(e) => setData('kelurahan', e.target.value)}
+                                className={fieldCls}
+                            />
+                            {errors.kelurahan && <p className={errorCls}>{errors.kelurahan}</p>}
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="kecamatan" className={labelCls}>Kecamatan</Label>
+                            <Input
+                                id="kecamatan"
+                                type="text"
+                                required
+                                placeholder="Contoh: Kebon Jeruk"
+                                value={data.kecamatan}
+                                onChange={(e) => setData('kecamatan', e.target.value)}
+                                className={fieldCls}
+                            />
+                            {errors.kecamatan && <p className={errorCls}>{errors.kecamatan}</p>}
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="province" className={labelCls}>Provinsi</Label>
+                            <NativeSelect
+                                id="province"
+                                required
+                                value={data.rajaongkir_province_id}
+                                onChange={handleProvinceChange}
+                                className={fieldCls}
+                            >
+                                <option value="">Pilih Provinsi</option>
+                                {provinces.map((p) => (
+                                    <option key={p.province_id} value={p.province_id}>{p.province}</option>
+                                ))}
+                            </NativeSelect>
+                            {errors.rajaongkir_province_id && <p className={errorCls}>{errors.rajaongkir_province_id}</p>}
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="city" className={labelCls}>Kota / Kabupaten</Label>
+                            <NativeSelect
+                                id="city"
+                                required
+                                disabled={!data.rajaongkir_province_id || loadingCities}
+                                value={data.rajaongkir_city_id}
+                                onChange={handleCityChange}
+                                className={fieldCls}
+                            >
+                                <option value="">{loadingCities ? 'Memuat kota...' : 'Pilih Kota'}</option>
+                                {cities.map((c) => (
+                                    <option key={c.city_id} value={c.city_id}>{c.type ? `${c.type} ${c.city_name}` : c.city_name}</option>
+                                ))}
+                            </NativeSelect>
+                            {errors.rajaongkir_city_id && <p className={errorCls}>{errors.rajaongkir_city_id}</p>}
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="postal_code" className={labelCls}>Kode Pos</Label>
+                            <Input
+                                id="postal_code"
+                                type="text"
+                                required
+                                value={data.postal_code}
+                                onChange={(e) => setData('postal_code', e.target.value)}
+                                className={fieldCls}
+                            />
+                            {errors.postal_code && <p className={errorCls}>{errors.postal_code}</p>}
+                        </div>
+                    </div>
+                </CardContent>
+
+                <CardFooter className="flex-wrap gap-4 border-t px-6 pb-6 pt-6 sm:px-8">
+                    <Button
                         type="submit"
                         disabled={processing}
-                        className="px-6 py-3 bg-[#212121] hover:bg-[#333333] text-white text-xs font-bold rounded-none uppercase tracking-wider transition-colors disabled:opacity-50"
+                        className="h-11 px-6 text-xs font-semibold uppercase tracking-[0.18em]"
                     >
                         Simpan Alamat
-                    </button>
+                    </Button>
 
                     {recentlySuccessful && (
-                        <span className="text-xs text-green-600 font-bold uppercase tracking-wider animate-pulse">
+                        <span className="text-xs font-semibold text-emerald-700 animate-in fade-in">
                             Alamat berhasil disimpan!
                         </span>
                     )}
-                </div>
+                </CardFooter>
             </form>
-        </section>
+        </Card>
     );
 }

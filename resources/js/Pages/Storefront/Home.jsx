@@ -1,291 +1,270 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import StorefrontLayout from '@/Layouts/StorefrontLayout';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Zap, Truck, RefreshCw, Store, ChevronRight, ChevronLeft, Play, ExternalLink, Heart } from 'lucide-react';
+import { Head, router, usePage } from '@inertiajs/react';
+import { Zap, Truck, RefreshCw, Store, ChevronRight, ChevronLeft, Play, ExternalLink, ArrowRight, SearchX } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { cn } from '@/lib/utils';
+import { sizedImage } from '@/lib/format';
+import { usePageVisible } from '@/hooks/useLowEndDevice';
+import Container from '@/Components/storefront/Container';
+import Section from '@/Components/storefront/Section';
+import SectionHeading, { Eyebrow } from '@/Components/storefront/SectionHeading';
+import ProductCard, { ProductGrid } from '@/Components/storefront/ProductCard';
+import SmartImage from '@/Components/storefront/SmartImage';
+import EmptyState from '@/Components/storefront/EmptyState';
 
-function FlashSaleBanner({ flashSale }) {
-    const [timeLeft, setTimeLeft] = useState({ h: '00', m: '00', s: '00' });
-    const [statusText, setStatusText] = useState('');
-    const [isLive, setIsLive] = useState(false);
-    const [isVisible, setIsVisible] = useState(false);
-    const carouselRef = React.useRef(null);
+const BANNER_DIR = '/images/banners/opt';
+const bannerSrcSet = (name) => `${BANNER_DIR}/${name}-480.webp 480w, ${BANNER_DIR}/${name}-800.webp 800w`;
 
-    const formatCurrency = (val) => {
-        return new Intl.NumberFormat('id-ID', {
-            style: 'currency', currency: 'IDR', minimumFractionDigits: 0
-        }).format(val);
-    };
+/* ------------------------------------------------------------------ */
+/* Flash sale                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Same visibility/status rules as before:
+ *  - no start & no end  → visible, "Sedang Berlangsung", no countdown block
+ *  - now < start        → visible, "Dimulai dalam" → counts down to start
+ *  - now <= end         → visible, "Berakhir dalam" → counts down to end
+ *  - now > end          → hidden
+ *  - start passed, no end → visible, "Sedang Berlangsung"
+ */
+function computeFlashSalePhase(flashSale) {
+    if (!flashSale.start_time && !flashSale.end_time) {
+        return { visible: true, isLive: true, statusText: 'Sedang Berlangsung', target: null };
+    }
+    const now = Date.now();
+    const start = flashSale.start_time ? new Date(flashSale.start_time).getTime() : null;
+    const end = flashSale.end_time ? new Date(flashSale.end_time).getTime() : null;
+
+    if (start && now < start) return { visible: true, isLive: false, statusText: 'Dimulai dalam', target: start };
+    if (end && now <= end) return { visible: true, isLive: true, statusText: 'Berakhir dalam', target: end };
+    if (end && now > end) return { visible: false, isLive: false, statusText: '', target: null };
+    return { visible: true, isLive: true, statusText: 'Sedang Berlangsung', target: null };
+}
+
+/** Tiny ticking clock — the only thing that re-renders every second; paused in background tabs. */
+function Countdown({ target }) {
+    const visible = usePageVisible();
+    const [now, setNow] = useState(() => Date.now());
 
     useEffect(() => {
-        if (!flashSale.start_time && !flashSale.end_time) {
-            setIsVisible(true);
-            setIsLive(true);
-            setStatusText('Sedang Berlangsung');
-            return;
-        }
+        if (!visible) return;
+        setNow(Date.now());
+        const id = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(id);
+    }, [visible, target]);
 
-        const checkTime = () => {
-            const now = new Date();
-            const start = flashSale.start_time ? new Date(flashSale.start_time) : null;
-            const end = flashSale.end_time ? new Date(flashSale.end_time) : null;
+    const diffSecs = Math.max(0, Math.floor((target - now) / 1000));
+    const parts = [
+        [Math.floor(diffSecs / 3600), 'Jam'],
+        [Math.floor((diffSecs % 3600) / 60), 'Menit'],
+        [diffSecs % 60, 'Detik'],
+    ];
 
-            let target = null;
-            if (start && now < start) {
-                target = start;
-                setStatusText('Dimulai dalam');
-                setIsLive(false);
-                setIsVisible(true);
-            } else if (end && now <= end) {
-                target = end;
-                setStatusText('Berakhir dalam');
-                setIsLive(true);
-                setIsVisible(true);
-            } else if (end && now > end) {
-                setIsVisible(false);
-                return false;
-            } else {
-                setIsLive(true);
-                setIsVisible(true);
-                setStatusText('Sedang Berlangsung');
-                return false;
-            }
+    return (
+        <div className="flex items-start gap-2" role="timer" aria-live="off">
+            {parts.map(([value, label], i) => (
+                <React.Fragment key={label}>
+                    {i > 0 && <span className="pt-1.5 text-lg text-muted-foreground">:</span>}
+                    <div className="flex min-w-[48px] flex-col items-center border bg-background px-2 py-1.5">
+                        <span className="font-display text-2xl font-medium tabular-nums leading-none text-foreground">
+                            {String(value).padStart(2, '0')}
+                        </span>
+                        <span className="mt-1 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{label}</span>
+                    </div>
+                </React.Fragment>
+            ))}
+        </div>
+    );
+}
 
-            if (target) {
-                const diffMs = target - now;
-                const diffSecs = Math.max(0, Math.floor(diffMs / 1000));
-                const h = Math.floor(diffSecs / 3600);
-                const m = Math.floor((diffSecs % 3600) / 60);
-                const s = diffSecs % 60;
+function FlashSaleBanner({ flashSale }) {
+    const [phase, setPhase] = useState(() => computeFlashSalePhase(flashSale));
+    const [recheck, setRecheck] = useState(0);
+    const carouselRef = useRef(null);
 
-                setTimeLeft({
-                    h: String(h).padStart(2, '0'),
-                    m: String(m).padStart(2, '0'),
-                    s: String(s).padStart(2, '0'),
-                });
-            }
-            return true;
-        };
+    // Re-evaluate the phase only at its boundaries (start/end) instead of every second.
+    useEffect(() => {
+        const current = computeFlashSalePhase(flashSale);
+        setPhase(current);
+        if (!current.target) return;
+        const delay = Math.min(Math.max(0, current.target - Date.now()) + 250, 2147483000);
+        const id = setTimeout(() => setRecheck((n) => n + 1), delay);
+        return () => clearTimeout(id);
+    }, [flashSale, recheck]);
 
-        checkTime();
-        const interval = setInterval(() => {
-            const keepRunning = checkTime();
-            if (!keepRunning) {
-                clearInterval(interval);
-            }
-        }, 1000);
-
-        return () => clearInterval(interval);
-    }, [flashSale]);
+    // Flash-sale items carry their own discount fields; adapt them to ProductCard's shape.
+    const items = useMemo(
+        () =>
+            (flashSale.products || []).map((item) => ({
+                ...item,
+                is_flash_sale_active: true,
+                flash_sale: { discount_type: item.discount_type, discount_value: item.discount_value },
+            })),
+        [flashSale.products],
+    );
 
     const scroll = (direction) => {
         if (carouselRef.current) {
             const { scrollLeft, clientWidth } = carouselRef.current;
-            const scrollTo = direction === 'left'
-                ? scrollLeft - clientWidth * 0.8
-                : scrollLeft + clientWidth * 0.8;
+            const scrollTo = direction === 'left' ? scrollLeft - clientWidth * 0.8 : scrollLeft + clientWidth * 0.8;
             carouselRef.current.scrollTo({ left: scrollTo, behavior: 'smooth' });
         }
     };
 
-    if (!isVisible || flashSale.products.length === 0) return null;
+    if (!phase.visible || flashSale.products.length === 0) return null;
+
+    const hasSchedule = flashSale.start_time || flashSale.end_time;
 
     return (
-        <section className="bg-gradient-to-br from-[#090b14] via-[#121829] to-[#090b14] text-white py-14 px-4 md:py-20 md:px-10 border-b border-[#1e293b]/45 relative overflow-hidden select-none w-full my-6 rounded-3xl shadow-xl">
-            <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
-            <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl -ml-20 -mb-20 pointer-events-none" />
-
-            <div className="max-w-[1280px] mx-auto flex flex-col items-center gap-12">
-                <div className="flex flex-col items-center text-center gap-4">
-                    <div className="flex items-center justify-center gap-2">
-                        <span className="font-extrabold text-3xl sm:text-5xl tracking-[0.2em] text-white flex items-center gap-2 uppercase drop-shadow-lg" style={{ fontFamily: "'Outfit', sans-serif" }}>
-                            FLASH <span className="text-yellow-400 animate-pulse flex items-center">⚡</span> SALE
-                        </span>
-                    </div>
-
-                    {(flashSale.start_time || flashSale.end_time) && (
-                        <div className="flex flex-col sm:flex-row items-center gap-5 bg-white/5 backdrop-blur-md px-7 py-4 border border-white/10 rounded-2xl mt-3 shadow-2xl">
-                            <span className="text-[10px] font-black uppercase tracking-[0.25em] text-gray-300">{statusText}</span>
-                            <div className="flex items-center gap-4">
-                                <div className="flex flex-col items-center min-w-[40px]">
-                                    <span className="text-2xl font-extrabold tracking-tight text-white">{timeLeft.h}</span>
-                                    <span className="text-[7px] font-black tracking-widest text-gray-400 uppercase mt-1">Jam</span>
-                                </div>
-                                <span className="text-xl font-bold text-white/40 -mt-3.5">:</span>
-                                <div className="flex flex-col items-center min-w-[40px]">
-                                    <span className="text-2xl font-extrabold tracking-tight text-white">{timeLeft.m}</span>
-                                    <span className="text-[7px] font-black tracking-widest text-gray-400 uppercase mt-1">Menit</span>
-                                </div>
-                                <span className="text-xl font-bold text-white/40 -mt-3.5">:</span>
-                                <div className="flex flex-col items-center min-w-[40px]">
-                                    <span className="text-2xl font-extrabold tracking-tight text-white">{timeLeft.s}</span>
-                                    <span className="text-[7px] font-black tracking-widest text-gray-400 uppercase mt-1">Detik</span>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+        <Section tone="muted" deferred aria-labelledby="flash-sale-title">
+            <div className="mb-8 flex flex-col gap-6 md:mb-10 md:flex-row md:items-end md:justify-between">
+                <div>
+                    <Eyebrow tone="brand" className="inline-flex items-center gap-1.5">
+                        <Zap className="h-3.5 w-3.5 fill-current" />
+                        {phase.isLive ? 'Penawaran terbatas' : 'Segera hadir'}
+                    </Eyebrow>
+                    <h2 id="flash-sale-title" className="font-display text-3xl font-medium leading-[1.1] text-foreground sm:text-4xl md:text-[2.75rem]">
+                        Flash Sale
+                    </h2>
                 </div>
 
-                <div className="relative w-full group/carousel">
-                    <button
-                        onClick={() => scroll('left')}
-                        className="absolute left-0 md:-left-8 top-1/2 -translate-y-1/2 z-30 text-white/70 hover:text-white hover:scale-110 transition-all opacity-0 group-hover/carousel:opacity-100 hidden md:flex items-center justify-center cursor-pointer bg-transparent border-none outline-none"
-                    >
-                        <ChevronLeft className="w-8 h-8" />
-                    </button>
-
-                    <button
-                        onClick={() => scroll('right')}
-                        className="absolute right-0 md:-right-8 top-1/2 -translate-y-1/2 z-30 text-white/70 hover:text-white hover:scale-110 transition-all opacity-0 group-hover/carousel:opacity-100 hidden md:flex items-center justify-center cursor-pointer bg-transparent border-none outline-none"
-                    >
-                        <ChevronRight className="w-8 h-8" />
-                    </button>
-
-                    <div
-                        ref={carouselRef}
-                        className="flex overflow-x-auto scroll-smooth gap-4 sm:gap-6 pb-6 pt-2 snap-x snap-mandatory no-scrollbar"
-                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                    >
-                        {flashSale.products.map((item) => {
-                            const mainImage = item.images?.[0] || 'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=800&auto=format&fit=crop&q=60';
-                            
-                            return (
-                                <div key={item.id} className="min-w-[200px] w-[200px] sm:min-w-[250px] sm:w-[250px] snap-start bg-white text-black rounded-2xl overflow-hidden border border-gray-100 shadow-md flex flex-col group/card hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                                    <div className="relative aspect-[3/4] bg-gray-50 overflow-hidden">
-                                        <img
-                                            src={mainImage}
-                                            alt={item.name}
-                                            className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-500"
-                                        />
-
-                                        <span className="absolute top-3 left-3 bg-[#c22e2e] text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded-md shadow-md select-none">
-                                            {item.discount_type === 'percentage' 
-                                                ? `-${Math.round(item.discount_value)}%` 
-                                                : `-${formatCurrency(item.discount_value)}`}
-                                        </span>
-
-                                        <Link
-                                            href={route('storefront.product', item.slug)}
-                                            className="absolute bottom-0 left-0 right-0 bg-[#111111]/90 backdrop-blur-xs text-white py-3.5 text-[9px] font-bold tracking-[0.2em] uppercase text-center transform translate-y-full group-hover/card:translate-y-0 transition-transform duration-300"
-                                        >
-                                            BELI SEKARANG
-                                        </Link>
-                                    </div>
-
-                                    <div className="p-4 flex-grow flex flex-col justify-between gap-1.5 bg-white">
-                                        <div>
-                                            <p className="text-[9px] font-black uppercase tracking-widest text-gray-400 truncate">
-                                                {item.category_name}
-                                            </p>
-                                            <Link href={route('storefront.product', item.slug)}>
-                                                <h3 className="text-xs sm:text-[13px] font-bold text-gray-800 hover:text-black transition-colors line-clamp-1 mt-1 leading-snug">
-                                                    {item.name}
-                                                </h3>
-                                            </Link>
-                                        </div>
-                                        <div className="flex items-center gap-2.5 pt-1 mt-1">
-                                            <span className="text-[11px] text-gray-400 line-through">
-                                                {formatCurrency(item.base_price)}
-                                            </span>
-                                            <span className="text-[13px] sm:text-sm font-extrabold text-[#c22e2e]">
-                                                {formatCurrency(item.flash_sale_price)}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
+                {hasSchedule && (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+                            {phase.statusText}
+                        </span>
+                        {phase.target && <Countdown target={phase.target} />}
                     </div>
+                )}
+            </div>
+
+            <div className="relative">
+                <div className="absolute -top-14 right-0 hidden gap-2 md:flex">
+                    <Button variant="outline" size="icon" onClick={() => scroll('left')} aria-label="Sebelumnya" className="h-9 w-9 bg-background">
+                        <ChevronLeft />
+                    </Button>
+                    <Button variant="outline" size="icon" onClick={() => scroll('right')} aria-label="Berikutnya" className="h-9 w-9 bg-background">
+                        <ChevronRight />
+                    </Button>
+                </div>
+
+                <div
+                    ref={carouselRef}
+                    className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 sm:-mx-6 sm:gap-5 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0"
+                >
+                    {items.map((item) => (
+                        <ProductCard
+                            key={item.id}
+                            product={item}
+                            className="w-[44vw] shrink-0 snap-start sm:w-[220px] lg:w-[calc((100%-3*1.25rem)/4)]"
+                        />
+                    ))}
                 </div>
             </div>
-        </section>
+        </Section>
     );
 }
 
+/* ------------------------------------------------------------------ */
+/* Livestream                                                          */
+/* ------------------------------------------------------------------ */
+
+function getStreamFlags(url) {
+    const u = (url || '').toLowerCase();
+    const isTikTokLive = u.includes('tiktok.com') && u.includes('/live');
+    const isYoutubeLive = u.includes('youtube.com') || u.includes('youtu.be');
+    const isTwitchLive = u.includes('twitch.tv');
+    const isAnyLive = isTikTokLive || (isYoutubeLive && u.includes('live')) || isTwitchLive;
+    return { isTikTokLive, isAnyLive };
+}
+
+// Parse username/handle from the stream URL
+function getHandle(url) {
+    if (url.includes('tiktok.com')) {
+        const matches = url.match(/tiktok\.com\/@([a-zA-Z0-9_\.]+)/i);
+        return matches ? `@${matches[1]}` : '@ilookstore';
+    }
+    if (url.includes('youtube.com') || url.includes('youtu.be')) {
+        return 'YouTube Live';
+    }
+    if (url.includes('twitch.tv')) {
+        const matches = url.match(/twitch\.tv\/([a-zA-Z0-9_]+)/i);
+        return matches ? `Twitch: ${matches[1]}` : 'Twitch Live';
+    }
+    return 'iLOOK Channel';
+}
+
+function LiveDot({ className }) {
+    return <span className={cn('inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-red-500', className)} />;
+}
+
 function ActiveLivestreamSection({ streams }) {
+    const [selectedIdx, setSelectedIdx] = useState(0);
+    const [playerLoaded, setPlayerLoaded] = useState(false);
+
+    // Switching channel goes back to the poster (no iframe until clicked again).
+    useEffect(() => setPlayerLoaded(false), [selectedIdx]);
+
     if (!streams || streams.length === 0) return null;
 
-    const [selectedIdx, setSelectedIdx] = useState(0);
     const stream = streams[selectedIdx] || streams[0];
-
-    const isTikTokLive = stream.tiktok_url.toLowerCase().includes('tiktok.com') && stream.tiktok_url.toLowerCase().includes('/live');
-    const isYoutubeLive = stream.tiktok_url.toLowerCase().includes('youtube.com') || stream.tiktok_url.toLowerCase().includes('youtu.be');
-    const isTwitchLive = stream.tiktok_url.toLowerCase().includes('twitch.tv');
-    const isAnyLive = isTikTokLive || (isYoutubeLive && stream.tiktok_url.toLowerCase().includes('live')) || isTwitchLive;
-
-    // Parse username/handle from TikTok URL
-    const getHandle = (url) => {
-        if (url.includes('tiktok.com')) {
-            const matches = url.match(/tiktok\.com\/@([a-zA-Z0-9_\.]+)/i);
-            return matches ? `@${matches[1]}` : '@ilookstore';
-        }
-        if (url.includes('youtube.com') || url.includes('youtu.be')) {
-            return 'YouTube Live';
-        }
-        if (url.includes('twitch.tv')) {
-            const matches = url.match(/twitch\.tv\/([a-zA-Z0-9_]+)/i);
-            return matches ? `Twitch: ${matches[1]}` : 'Twitch Live';
-        }
-        return 'iLOOK Channel';
-    };
+    const { isTikTokLive, isAnyLive } = getStreamFlags(stream.tiktok_url);
+    const handle = getHandle(stream.tiktok_url);
 
     return (
-        <section className="bg-gradient-to-br from-[#0a0a0a] via-[#151924] to-[#0a0a0a] text-white py-16 px-4 md:py-24 md:px-10 w-full relative overflow-hidden border-b border-gray-900 select-none">
-            <div className="absolute top-0 left-0 w-[500px] h-[500px] bg-red-600/5 rounded-full blur-3xl -ml-60 -mt-60 pointer-events-none" />
-            <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-emerald-500/5 rounded-full blur-3xl -mr-60 -mb-60 pointer-events-none" />
-
-            <div className="max-w-[1200px] mx-auto grid grid-cols-1 md:grid-cols-2 items-center gap-10 md:gap-16">
-                
-                {/* Content details (Left) */}
-                <div className="flex flex-col gap-6 text-left order-2 md:order-1">
-                    <div className="flex items-center gap-3">
+        <Section tone="ink" deferred aria-labelledby="livestream-title">
+            <div className="grid grid-cols-1 items-center gap-10 md:grid-cols-2 md:gap-16">
+                {/* Details */}
+                <div className="order-2 flex flex-col gap-6 md:order-1">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.22em]">
                         {isAnyLive ? (
-                            <span className="bg-[#fe2c55] text-white text-[10px] font-black px-3.5 py-1.5 rounded-md flex items-center gap-1.5 uppercase tracking-widest animate-pulse shadow-lg shadow-[#fe2c55]/20">
-                                <span className="w-1.5 h-1.5 bg-white rounded-full animate-ping mr-1" />
-                                LIVE STREAMING
+                            <span className="inline-flex items-center gap-2 rounded-sm border border-primary-foreground/25 px-2.5 py-1 text-primary-foreground">
+                                <LiveDot />
+                                Live streaming
                             </span>
                         ) : (
-                            <span className="bg-emerald-600 text-white text-[10px] font-black px-3.5 py-1.5 rounded-md flex items-center gap-1.5 uppercase tracking-widest shadow-lg shadow-emerald-500/20">
-                                <Play className="w-3.5 h-3.5 text-white fill-white" />
-                                VIDEO TERBARU
+                            <span className="inline-flex items-center gap-2 rounded-sm border border-primary-foreground/25 px-2.5 py-1 text-primary-foreground">
+                                <Play className="h-3 w-3 fill-current" />
+                                Video terbaru
                             </span>
                         )}
-                        <span className="text-[10px] text-gray-400 font-extrabold uppercase tracking-[0.25em]">iLOOK TIKTOK CHANNEL</span>
+                        <span className="text-primary-foreground/60">iLOOK TikTok Channel</span>
                     </div>
 
-                    <div className="space-y-4">
-                        <h2 className="text-3xl sm:text-4xl md:text-[44px] font-extrabold uppercase tracking-tight leading-none text-white drop-shadow-sm line-clamp-2" style={{ fontFamily: "'Outfit', sans-serif" }}>
-                            {stream.title}
-                        </h2>
-                        <div className="w-24 h-[3px] bg-gradient-to-r from-[#fe2c55] to-emerald-500 rounded-full" />
-                    </div>
+                    <h2 id="livestream-title" className="line-clamp-2 font-display text-3xl font-medium leading-[1.1] sm:text-4xl md:text-5xl">
+                        {stream.title}
+                    </h2>
 
-                    <p className="text-xs sm:text-sm text-gray-400 leading-relaxed max-w-lg">
+                    <p className="max-w-lg text-sm leading-relaxed text-primary-foreground/70">
                         Tonton keseruan review koleksi fashion eksklusif kami secara langsung di TikTok! Dapatkan penawaran flash sale, diskon khusus, dan hadiah kejutan menarik selama acara berlangsung.
                     </p>
 
-                    {/* Channel Selector Tabs (If more than 1 active live stream) */}
+                    {/* Channel selector (if more than 1 active stream) */}
                     {streams.length > 1 && (
-                        <div className="space-y-3.5 mt-2">
-                            <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest block">PILIH SALURAN AKTIF:</span>
-                            <div className="flex flex-wrap gap-2 max-w-lg">
+                        <div className="space-y-3">
+                            <span className="block text-[11px] font-semibold uppercase tracking-[0.22em] text-primary-foreground/60">
+                                Pilih saluran aktif
+                            </span>
+                            <div className="flex max-w-lg flex-wrap gap-2">
                                 {streams.map((item, idx) => {
-                                    const activeIsTikTokLive = item.tiktok_url.toLowerCase().includes('tiktok.com') && item.tiktok_url.toLowerCase().includes('/live');
-                                    const activeIsYoutubeLive = item.tiktok_url.toLowerCase().includes('youtube.com') || item.tiktok_url.toLowerCase().includes('youtu.be');
-                                    const activeIsTwitchLive = item.tiktok_url.toLowerCase().includes('twitch.tv');
-                                    const activeIsAnyLive = activeIsTikTokLive || (activeIsYoutubeLive && item.tiktok_url.toLowerCase().includes('live')) || activeIsTwitchLive;
+                                    const itemLive = getStreamFlags(item.tiktok_url).isAnyLive;
                                     const isSelected = idx === selectedIdx;
                                     return (
                                         <button
                                             key={item.id}
+                                            type="button"
                                             onClick={() => setSelectedIdx(idx)}
-                                            className={`px-4.5 py-2.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-2.5 cursor-pointer ${
+                                            aria-pressed={isSelected}
+                                            className={cn(
+                                                'inline-flex h-9 items-center gap-2 rounded-md border px-3.5 text-xs font-medium transition-colors',
                                                 isSelected
-                                                    ? 'bg-white text-black border-white shadow-lg'
-                                                    : 'bg-white/5 text-gray-300 border-white/5 hover:bg-white/10 hover:text-white'
-                                            }`}
+                                                    ? 'border-primary-foreground bg-primary-foreground text-primary'
+                                                    : 'border-primary-foreground/20 text-primary-foreground/80 hover:border-primary-foreground/50 hover:text-primary-foreground',
+                                            )}
                                         >
-                                            <span className={`w-2.5 h-2.5 rounded-full ${activeIsAnyLive ? 'bg-[#fe2c55] animate-pulse' : 'bg-indigo-500'}`} />
-                                            <span className="truncate max-w-[120px]">{item.title}</span>
+                                            <span className={cn('h-1.5 w-1.5 rounded-full', itemLive ? 'bg-red-500' : 'bg-primary-foreground/50')} />
+                                            <span className="max-w-[140px] truncate">{item.title}</span>
                                         </button>
                                     );
                                 })}
@@ -293,367 +272,187 @@ function ActiveLivestreamSection({ streams }) {
                         </div>
                     )}
 
-                    <div className="flex flex-wrap gap-4 pt-4">
-                        <a
-                            href={stream.tiktok_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="bg-[#fe2c55] text-white hover:bg-white hover:text-black px-8 py-4 text-[10px] font-bold tracking-[0.2em] uppercase transition-all duration-300 shadow-xl shadow-[#fe2c55]/10 border border-[#fe2c55] hover:border-white flex items-center gap-2 rounded-sm"
+                    <div className="flex flex-wrap gap-3 pt-2">
+                        <Button asChild size="lg" className="h-12 bg-primary-foreground text-primary hover:bg-primary-foreground/90">
+                            <a href={stream.tiktok_url} target="_blank" rel="noopener noreferrer">
+                                Tonton di TikTok
+                                <ExternalLink />
+                            </a>
+                        </Button>
+                        <Button
+                            asChild
+                            size="lg"
+                            variant="outline"
+                            className="h-12 border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
                         >
-                            Tonton di TikTok
-                            <ExternalLink className="w-4 h-4" />
-                        </a>
-                        <a
-                            href="#catalog"
-                            className="border border-white/20 text-white hover:bg-white/5 px-8 py-4 text-[10px] font-bold tracking-[0.2em] uppercase transition-all duration-300 flex items-center rounded-sm"
-                        >
-                            Lihat Katalog Produk
-                        </a>
+                            <a href="#catalog">Lihat katalog produk</a>
+                        </Button>
                     </div>
                 </div>
 
-                {/* Smartphone Mockup with iframe (Right) */}
-                <div className="flex justify-center order-1 md:order-2">
-                    <div className="relative group/phone">
-                        <div className="absolute inset-0 bg-[#fe2c55]/10 rounded-[50px] blur-2xl group-hover/phone:bg-[#fe2c55]/20 transition-all duration-500 pointer-events-none" />
-
-                        <div className="relative w-[270px] h-[480px] sm:w-[310px] sm:h-[550px] bg-[#0c0f17] rounded-[50px] border-[12px] border-[#1e2330] shadow-[0_0_40px_rgba(254,44,85,0.15)] overflow-hidden flex flex-col ring-1 ring-white/10">
-                            
-                            {/* Dynamic Island Notch */}
-                            <div className="absolute top-3.5 left-1/2 -translate-x-1/2 w-24 h-5.5 bg-black rounded-full z-30 flex items-center justify-center">
-                                <div className="w-4 h-1.5 bg-gray-900 rounded-full ml-auto mr-3" />
-                            </div>
-
-                            {/* Flash Live indicator */}
-                            {isAnyLive && (
-                                <div className="absolute top-12 left-5 z-20 bg-[#fe2c55] text-white text-[8px] font-black px-2 py-0.5 rounded-sm flex items-center gap-1 uppercase tracking-widest shadow">
-                                    <span className="w-1.5 h-1.5 bg-white rounded-full animate-ping" />
-                                    LIVE
-                                </div>
-                            )}
-
-                            {/* Dynamic player */}
-                            <div className="flex-1 w-full h-full relative">
-                                {isTikTokLive ? (
-                                    /* Custom High-Fidelity TikTok Live Mockup Screen */
-                                    <div className="absolute inset-0 bg-gradient-to-b from-[#161823] via-[#010101] to-[#161823] flex flex-col justify-between p-5 text-white font-sans select-none">
-                                        
-                                        {/* Top Header Row */}
-                                        <div className="flex items-center justify-between mt-8">
-                                            {/* Creator Info */}
-                                            <div className="flex items-center gap-2 bg-black/40 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/10">
-                                                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#fe2c55] to-[#25f4ee] flex items-center justify-center font-bold text-white text-[9px] uppercase">
-                                                    {stream.title ? stream.title[0] : 'i'}
-                                                </div>
-                                                <div className="flex flex-col">
-                                                    <span className="text-[10px] font-bold leading-tight">iLOOK Store</span>
-                                                    <span className="text-[8px] text-gray-300 leading-none">{getHandle(stream.tiktok_url)}</span>
-                                                </div>
-                                            </div>
-                                            
-                                            {/* Live indicator */}
-                                            <div className="flex items-center gap-1.5 bg-[#fe2c55] text-white text-[9px] font-bold px-2.5 py-0.5 rounded shadow">
-                                                <span className="w-1.5 h-1.5 bg-white rounded-full animate-ping" />
-                                                <span>LIVE</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Center Visual: Large pulsing icon & wave */}
-                                        <div className="flex-1 flex flex-col items-center justify-center gap-4 py-8 relative">
-                                            {/* Pulsing Avatar Frame */}
-                                            <div className="relative">
-                                                <div className="absolute inset-0 rounded-full bg-[#fe2c55]/20 animate-ping scale-125" />
-                                                <div className="absolute inset-0 rounded-full bg-[#25f4ee]/15 animate-ping scale-150" />
-                                                
-                                                <div className="w-20 h-20 rounded-full border-2 border-[#fe2c55] bg-[#121212] flex items-center justify-center overflow-hidden relative shadow-2xl">
-                                                    <span className="text-white text-3xl font-black italic tracking-tighter">iL</span>
-                                                </div>
-                                            </div>
-                                            
-                                            <div className="text-center space-y-1 z-10">
-                                                <p className="text-xs font-bold tracking-wide uppercase text-[#fe2c55] animate-pulse">Sedang Berlangsung</p>
-                                                <p className="text-[10px] text-gray-400 max-w-[180px] mx-auto leading-relaxed">Gabung sekarang untuk melihat koleksi terbaru kami</p>
-                                            </div>
-
-                                            {/* Audio / visual wave indicators */}
-                                            <div className="flex items-end gap-1.5 h-6 mt-1 z-10">
-                                                <span className="w-1 bg-[#fe2c55] rounded-full animate-bounce h-3" />
-                                                <span className="w-1 bg-white rounded-full animate-bounce h-5" style={{ animationDelay: '0.2s' }} />
-                                                <span className="w-1 bg-[#25f4ee] rounded-full animate-bounce h-4" style={{ animationDelay: '0.4s' }} />
-                                                <span className="w-1 bg-white rounded-full animate-bounce h-2" style={{ animationDelay: '0.1s' }} />
-                                            </div>
-
-                                            {/* Floating Hearts Reactions Container */}
-                                            <div className="absolute bottom-0 right-4 flex flex-col items-center gap-3 pointer-events-none z-20">
-                                                <span className="animate-heart-1 text-red-500 text-xl absolute opacity-0">❤️</span>
-                                                <span className="animate-heart-2 text-pink-400 text-2xl absolute opacity-0">💖</span>
-                                                <span className="animate-heart-3 text-purple-400 text-xl absolute opacity-0">💜</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Bottom Action Area */}
-                                        <div className="flex flex-col gap-2.5 pb-4">
-                                            {/* CTA Button */}
-                                            <a
-                                                href={stream.tiktok_url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="w-full bg-[#fe2c55] hover:bg-[#e0244a] active:scale-[0.98] text-white py-3.5 text-xs font-bold rounded-xl text-center shadow-lg shadow-red-500/20 transition-all flex items-center justify-center gap-2 border border-red-400/10 uppercase tracking-widest"
-                                            >
-                                                <span>Tonton Live di TikTok</span>
-                                                <ExternalLink className="w-3.5 h-3.5" />
-                                            </a>
-                                            <span className="text-[8px] text-gray-400 text-center uppercase tracking-wider">Membuka Aplikasi TikTok Anda</span>
-                                        </div>
-
+                {/* Player — poster first, iframe only after click */}
+                <div className="order-1 flex justify-center md:order-2">
+                    <div className="relative aspect-[9/16] w-full max-w-[300px] overflow-hidden rounded-sm border border-primary-foreground/15 bg-black">
+                        {isTikTokLive ? (
+                            <a
+                                href={stream.tiktok_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="group absolute inset-0 flex flex-col justify-between p-5 text-white"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/30 font-display text-sm uppercase">
+                                            {stream.title ? stream.title[0] : 'i'}
+                                        </span>
+                                        <span className="flex flex-col leading-tight">
+                                            <span className="text-xs font-medium">iLOOK Store</span>
+                                            <span className="text-[11px] text-white/60">{handle}</span>
+                                        </span>
                                     </div>
-                                ) : (
-                                    /* Standard Video Embed */
-                                    <iframe
-                                        src={stream.embed_url}
-                                        className="w-full h-full border-none bg-black"
-                                        allowFullScreen
-                                        scrolling="no"
-                                        allow="encrypted-media;"
-                                    />
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <style>{`
-                @keyframes floatHeart {
-                    0% { transform: translateY(0) scale(0.7) rotate(0deg); opacity: 0; }
-                    15% { opacity: 0.9; }
-                    85% { opacity: 0.9; }
-                    100% { transform: translateY(-160px) scale(1.3) rotate(-20deg); opacity: 0; }
-                }
-                .animate-heart-1 {
-                    animation: floatHeart 3.5s ease-in-out infinite;
-                }
-                .animate-heart-2 {
-                    animation: floatHeart 3.5s ease-in-out infinite;
-                    animation-delay: 1.2s;
-                }
-                .animate-heart-3 {
-                    animation: floatHeart 3.5s ease-in-out infinite;
-                    animation-delay: 2.3s;
-                }
-            `}</style>
-        </section>
-    );
-}
+                                    <span className="inline-flex items-center gap-1.5 rounded-sm bg-red-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]">
+                                        <LiveDot className="bg-white" />
+                                        Live
+                                    </span>
+                                </div>
 
-function CategoryBannerCard({ images, tagline, title, onClick }) {
-    const [activeIdx, setActiveIdx] = useState(0);
-    const count = images.length;
+                                <div className="flex flex-col items-center gap-4 text-center">
+                                    <span className="flex h-20 w-20 items-center justify-center rounded-full border border-white/30 font-display text-3xl italic">
+                                        iL
+                                    </span>
+                                    <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80">Sedang berlangsung</span>
+                                    <span className="max-w-[200px] text-xs leading-relaxed text-white/60">
+                                        Gabung sekarang untuk melihat koleksi terbaru kami
+                                    </span>
+                                </div>
 
-    useEffect(() => {
-        if (count <= 1) return;
-        const interval = setInterval(() => {
-            setActiveIdx((prev) => (prev + 1) % count);
-        }, 2000);
-        return () => clearInterval(interval);
-        // count is a stable primitive across re-renders (unlike the `images`
-        // array literal, which is a new reference every parent render and
-        // would otherwise keep tearing down/restarting this interval).
-    }, [count]);
-
-    return (
-        <div
-            className="relative h-[45vh] sm:h-[60vh] overflow-hidden group cursor-pointer"
-            onClick={onClick}
-        >
-            <div className="absolute inset-0 bg-black/20 z-10 group-hover:bg-black/35 transition-colors duration-500" />
-            {images.map((src, idx) => (
-                <img
-                    key={src}
-                    src={src}
-                    alt={title}
-                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ease-in-out group-hover:scale-105 ${
-                        idx === activeIdx ? 'opacity-100' : 'opacity-0'
-                    }`}
-                    style={{ transitionProperty: 'opacity, transform', transitionDuration: '700ms, 1500ms' }}
-                />
-            ))}
-            {images.length > 1 && (
-                <div className="absolute top-4 right-4 z-20 flex gap-1.5">
-                    {images.map((_, i) => (
-                        <span
-                            key={i}
-                            className={`h-1.5 rounded-full transition-all duration-300 ${i === activeIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/50'}`}
-                        />
-                    ))}
-                </div>
-            )}
-            <div className="absolute inset-0 z-20 flex flex-col justify-end p-8 sm:p-12">
-                <span className="text-[10px] font-bold text-white/80 tracking-widest uppercase mb-1">{tagline}</span>
-                <h3 className="text-white text-2xl sm:text-3xl font-extrabold uppercase tracking-[0.1em] mb-5">{title}</h3>
-                <div>
-                    <span className="bg-white text-black font-extrabold uppercase tracking-[0.15em] text-[10px] px-8 py-3.5 inline-block hover:bg-black hover:text-white transition-colors duration-300 shadow-md">
-                        JELAJAHI KOLEKSI
-                    </span>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function HighlightProductCard({ label, product, formatCurrency }) {
-    // Unique color images: dedupe variant photos so the auto-cycle doesn't
-    // repeat the same image back-to-back for size-only variants.
-    const images = React.useMemo(() => {
-        const seen = new Set();
-        const imgs = [];
-        (product.variants || []).forEach((v) => {
-            if (v.image && !seen.has(v.image)) {
-                seen.add(v.image);
-                imgs.push(v.image);
-            }
-        });
-        if (imgs.length === 0) {
-            imgs.push(
-                (product.images && product.images[0]) ||
-                'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=800&auto=format&fit=crop&q=60'
-            );
-        }
-        return imgs;
-    }, [product]);
-
-    const [activeIdx, setActiveIdx] = useState(0);
-
-    useEffect(() => {
-        if (images.length <= 1) return;
-        const interval = setInterval(() => {
-            setActiveIdx((prev) => (prev + 1) % images.length);
-        }, 2000);
-        return () => clearInterval(interval);
-    }, [images]);
-
-    // `!= null` (not `&&`) — a legitimate sale_price of 0 (a free/giveaway
-    // item) is falsy and must not be treated the same as "no discount set".
-    const discountPercent = product.sale_price != null && product.sale_price < product.base_price
-        ? Math.round((1 - product.sale_price / product.base_price) * 100)
-        : null;
-
-    return (
-        <div className="group flex flex-col h-full bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-            <div className="relative aspect-[3/4] overflow-hidden bg-gray-55 flex-shrink-0">
-                <span className="absolute top-3 left-3 z-10 bg-black text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded-md shadow-md">
-                    {label}
-                </span>
-                {discountPercent && (
-                    <span className="absolute top-3 right-3 z-10 bg-red-600 text-white text-[9px] font-black px-2.5 py-1 uppercase tracking-wider rounded-md shadow-md">
-                        -{discountPercent}%
-                    </span>
-                )}
-                <Link href={route('storefront.product', product.slug)} className="block w-full h-full">
-                    <img
-                        key={activeIdx}
-                        src={images[activeIdx]}
-                        alt={product.name}
-                        className="w-full h-full object-contain animate-fade-in"
-                    />
-                </Link>
-                {images.length > 1 && (
-                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
-                        {images.map((_, i) => (
-                            <span
-                                key={i}
-                                className={`h-1.5 rounded-full transition-all duration-300 ${i === activeIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/50'}`}
+                                <div className="flex flex-col gap-2">
+                                    <span className="flex h-11 items-center justify-center gap-2 rounded-md bg-white text-xs font-semibold uppercase tracking-[0.14em] text-black transition-colors group-hover:bg-white/90">
+                                        Tonton live di TikTok
+                                        <ExternalLink className="h-3.5 w-3.5" />
+                                    </span>
+                                    <span className="text-center text-[10px] uppercase tracking-[0.14em] text-white/50">Membuka aplikasi TikTok Anda</span>
+                                </div>
+                            </a>
+                        ) : playerLoaded ? (
+                            <iframe
+                                src={stream.embed_url}
+                                title={stream.title}
+                                className="absolute inset-0 h-full w-full border-none bg-black"
+                                allowFullScreen
+                                scrolling="no"
+                                allow="encrypted-media; autoplay"
                             />
-                        ))}
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setPlayerLoaded(true)}
+                                className="group absolute inset-0 flex flex-col items-center justify-center gap-4 text-white"
+                                aria-label={`Putar video: ${stream.title}`}
+                            >
+                                {isAnyLive && (
+                                    <span className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-sm bg-red-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em]">
+                                        <LiveDot className="bg-white" />
+                                        Live
+                                    </span>
+                                )}
+                                <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40 transition-colors group-hover:bg-white group-hover:text-black">
+                                    <Play className="ml-0.5 h-6 w-6 fill-current" />
+                                </span>
+                                <span className="px-6 text-center text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80">
+                                    Ketuk untuk memutar
+                                </span>
+                                <span className="text-[11px] text-white/50">{handle}</span>
+                            </button>
+                        )}
                     </div>
-                )}
-                <Link
-                    href={route('storefront.product', product.slug)}
-                    className="absolute bottom-0 left-0 right-0 bg-[#111111]/90 backdrop-blur-xs text-white py-3.5 text-[9px] font-bold tracking-[0.2em] uppercase text-center transform translate-y-full group-hover:translate-y-0 transition-transform duration-300"
-                >
-                    BELI SEKARANG
-                </Link>
-            </div>
-            <div className="p-4 flex-grow flex flex-col justify-between bg-white border-t border-gray-50">
-                <div className="space-y-1">
-                    <p className="text-[9px] font-black tracking-widest uppercase text-gray-400">iLOOK</p>
-                    <Link href={route('storefront.product', product.slug)}>
-                        <h3 className="text-xs sm:text-[13px] font-bold text-gray-800 hover:text-black transition-colors line-clamp-1 mt-0.5 leading-snug">
-                            {product.name}
-                        </h3>
-                    </Link>
-                </div>
-                <div className="flex items-center gap-2 pt-2 mt-2 border-t border-gray-50/50">
-                    <span className="text-[13px] sm:text-sm font-extrabold text-black">
-                        {formatCurrency(product.sale_price || product.base_price)}
-                    </span>
-                    {product.sale_price && (
-                        <span className="text-[11px] text-gray-400 line-through">
-                            {formatCurrency(product.base_price)}
-                        </span>
-                    )}
                 </div>
             </div>
-            <style>{`
-                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-                .animate-fade-in { animation: fadeIn 0.4s ease-in-out; }
-            `}</style>
-        </div>
+        </Section>
     );
 }
+
+/* ------------------------------------------------------------------ */
+/* Category tiles                                                      */
+/* ------------------------------------------------------------------ */
+
+const CATEGORY_TILES = [
+    { image: 'women-1', tagline: 'Elegance', title: "Women's Collection", slug: 'pakaian-wanita' },
+    { image: 'kids-1', tagline: 'Playful & cozy', title: "Kids' Collection", slug: 'pakaian-anak' },
+    { image: 'family-1', tagline: 'Matching moments', title: 'Family Set', slug: 'family-set' },
+];
+
+function CategoryTile({ image, tagline, title, onClick }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="group relative block w-[78vw] shrink-0 snap-start text-left sm:w-[46vw] md:w-auto"
+        >
+            <div className="relative aspect-[4/5] overflow-hidden rounded-sm bg-muted">
+                <SmartImage
+                    src={`${BANNER_DIR}/${image}-800.webp`}
+                    srcSet={bannerSrcSet(image)}
+                    sizes="(min-width: 768px) 33vw, 78vw"
+                    alt={title}
+                    imgClassName="transition-transform duration-700 ease-out md:group-hover:scale-[1.03]"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/45 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-6">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80">{tagline}</p>
+                    <h3 className="mt-1 font-display text-2xl font-medium leading-tight sm:text-3xl">{title}</h3>
+                    <span className="mt-3 inline-flex items-center gap-1.5 border-b border-white/50 pb-0.5 text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors group-hover:border-white">
+                        Jelajahi
+                        <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                </div>
+            </div>
+        </button>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
+const POPULAR_IMAGES = [
+    'https://images.unsplash.com/photo-1551803091-e20673f15770?w=800&auto=format&fit=crop&q=80',
+    'https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80',
+    'https://images.unsplash.com/photo-1509631179647-0177331693ae?w=800&auto=format&fit=crop&q=80',
+    'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=800&auto=format&fit=crop&q=80',
+].map((src) => sizedImage(src, 500));
+
+const FALLBACK_POPULAR = [
+    { name: 'BLOUSE', slug: 'blouse' },
+    { name: 'KNITWEAR', slug: 'knitwear' },
+    { name: 'PANTS', slug: 'pakaian-pria' },
+    { name: 'DRESS', slug: 'dress' },
+];
+
+const SERVICES = [
+    { icon: Truck, title: 'Free Shipping', text: 'Gratis ongkir hingga IDR 10.000 tanpa minimum transaksi' },
+    { icon: RefreshCw, title: 'Easy Returns', text: 'Gratis pengembalian barang maksimal 7 hari setelah diterima' },
+    { icon: Store, title: 'Click & Collect', text: 'Belanja online, ambil di store pilihan tanpa minimum transaksi' },
+];
+
+const HERO = {
+    link: '#catalog',
+    src: `${BANNER_DIR}/hero-koleksi-musim-baru-1280.webp`,
+    srcSet: `${BANNER_DIR}/hero-koleksi-musim-baru-640.webp 640w, ${BANNER_DIR}/hero-koleksi-musim-baru-1280.webp 1280w`,
+};
 
 export default function Home({ products, categories, filters, activeLivestreams = [], highlightProducts = [], tiktokProfileUrl = null }) {
     const { flashSale } = usePage().props;
 
-    // Hero Banner — single static banner for now (image already has its own
-    // baked-in text/CTA design, so no overlay text is rendered on top of it;
-    // the whole banner just links out to the catalog). Kept as a one-item
-    // array so adding more banners back later is a small diff.
-    const heroSlides = [
-        {
-            image: '/images/banners/hero-koleksi-musim-baru.webp',
-            link: '#catalog',
-        },
-    ];
-
-    // Hero TikTok CTA: prefer the newest active TikTok Live entry ("LIVE di
-    // TikTok" — links straight to the live room); fall back to the general
-    // profile link from Pengaturan Toko ("Follow TikTok Kami") when nothing
-    // is live right now. Hidden entirely if neither is configured.
-    const liveTikTokStream = activeLivestreams.find((s) =>
-        /tiktok\.com\/@[a-zA-Z0-9_.]+\/live/i.test(s.tiktok_url || '')
-    );
+    // Hero TikTok CTA: prefer the newest active TikTok Live entry (links straight
+    // to the live room); fall back to the general profile link from Pengaturan
+    // Toko when nothing is live right now. Hidden entirely if neither is configured.
+    const liveTikTokStream = activeLivestreams.find((s) => /tiktok\.com\/@[a-zA-Z0-9_.]+\/live/i.test(s.tiktok_url || ''));
     const tiktokCta = liveTikTokStream
-        ? { label: 'LIVE DI TIKTOK', href: liveTikTokStream.tiktok_url, isLive: true }
+        ? { label: 'Live di TikTok', href: liveTikTokStream.tiktok_url, isLive: true }
         : tiktokProfileUrl
-            ? { label: 'FOLLOW TIKTOK KAMI', href: tiktokProfileUrl, isLive: false }
+            ? { label: 'Follow TikTok kami', href: tiktokProfileUrl, isLive: false }
             : null;
-
-    const [countdown, setCountdown] = useState({ h: '02', m: '45', s: '30' });
-
-    useEffect(() => {
-        let h = 2, m = 45, s = 30;
-        const interval = setInterval(() => {
-            if (s > 0) s--;
-            else {
-                s = 59;
-                if (m > 0) m--;
-                else { m = 59; if (h > 0) h--; }
-            }
-            setCountdown({
-                h: String(h).padStart(2, '0'),
-                m: String(m).padStart(2, '0'),
-                s: String(s).padStart(2, '0'),
-            });
-        }, 1000);
-        return () => clearInterval(interval);
-    }, []);
-
-    const formatCurrency = (val) => {
-        return new Intl.NumberFormat('id-ID', {
-            style: 'currency', currency: 'IDR', minimumFractionDigits: 0
-        }).format(val);
-    };
 
     const handleCategoryClick = (categorySlug) => {
         const query = { ...filters };
@@ -662,298 +461,147 @@ export default function Home({ products, categories, filters, activeLivestreams 
         router.get(route('storefront.home'), query, { preserveState: true });
     };
 
-    // Hero images fallback
-    const heroImage = 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=1600&auto=format&fit=crop&q=80';
+    const bentoCategories = useMemo(() => (categories.length > 0 ? categories.slice(0, 4) : FALLBACK_POPULAR), [categories]);
 
-    // Bento category images
-    const bentoImages = [
-        'https://images.unsplash.com/photo-1551803091-e20673f15770?w=800&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1512436991641-6745cdb1723f?w=800&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1509631179647-0177331693ae?w=800&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=800&auto=format&fit=crop&q=80',
-    ];
-
-    const bentoCategories = categories.length > 0
-        ? categories.slice(0, 4)
-        : [
-            { name: 'BLOUSE', slug: 'blouse' },
-            { name: 'KNITWEAR', slug: 'knitwear' },
-            { name: 'PANTS', slug: 'pakaian-pria' },
-            { name: 'DRESS', slug: 'dress' },
-        ];
+    const isFiltered = Boolean(filters.category || filters.search);
+    const showCatalog = isFiltered || highlightProducts.length > 0;
+    const activeCategoryName = filters.category
+        ? categories.find((c) => c.slug === filters.category)?.name || filters.category
+        : null;
 
     return (
         <StorefrontLayout>
             <Head title="iLook Fashion | High-End Modern Wear" />
 
-            {/* Hero Banner — single static banner; image already has its own
-                baked-in headline/CTA design, so the whole banner is just a
-                clickable link with no text overlaid on top of it. Uses the
-                image's own aspect ratio (not a fixed vh height) so it never
-                crops the design on any screen size. */}
+            {/* Hero — single static banner; the image has its own baked-in
+                headline/CTA, so nothing is overlaid except the small TikTok button.
+                Uses the image's own aspect ratio so it never crops the design. */}
             <section className="relative w-full select-none">
-                <a href={heroSlides[0].link} className="block w-full aspect-[1672/941] overflow-hidden">
-                    <img
-                        src={heroSlides[0].image}
-                        alt="Koleksi Musim Baru"
-                        className="w-full h-full object-cover"
-                    />
+                <a href={HERO.link} className="block aspect-[1672/941] w-full overflow-hidden bg-muted" aria-label="Koleksi Musim Baru — lihat katalog">
+                    <SmartImage src={HERO.src} srcSet={HERO.srcSet} sizes="100vw" alt="Koleksi Musim Baru" priority width={1672} height={941} />
                 </a>
                 {tiktokCta && (
                     <a
                         href={tiktokCta.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-10 flex items-center gap-2 bg-black/70 backdrop-blur-sm text-white px-4 py-2.5 sm:px-6 sm:py-3 text-[9px] sm:text-[10px] font-bold tracking-[0.15em] uppercase hover:bg-black transition-all duration-300 shadow-lg rounded-sm"
+                        className="absolute bottom-3 right-3 z-10 inline-flex h-8 items-center gap-2 rounded-md bg-background/95 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-foreground shadow-sm transition-colors hover:bg-background sm:bottom-6 sm:right-6 sm:h-10 sm:px-4 sm:text-[11px]"
                     >
-                        {tiktokCta.isLive && (
-                            <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
-                            </span>
-                        )}
+                        {tiktokCta.isLive && <LiveDot />}
                         {tiktokCta.label}
+                        <ExternalLink className="h-3 w-3 opacity-60" />
                     </a>
                 )}
             </section>
 
-            {/* Active TikTok Livestream / Video Section */}
-            {activeLivestreams && activeLivestreams.length > 0 && (
-                <ActiveLivestreamSection streams={activeLivestreams} />
-            )}
+            {/* Active TikTok Livestream / Video */}
+            {activeLivestreams && activeLivestreams.length > 0 && <ActiveLivestreamSection streams={activeLivestreams} />}
 
-            {/* Split Category Banners */}
-            <section className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 w-full mt-1.5">
-                <CategoryBannerCard
-                    images={[
-                        '/images/banners/women-1.png',
-                        '/images/banners/women-2.png',
-                        '/images/banners/women-3.webp',
-                        '/images/banners/women-4.png',
-                    ]}
-                    tagline="ELEGANCE"
-                    title="WOMEN'S COLLECTION"
-                    onClick={() => handleCategoryClick('pakaian-wanita')}
-                />
-                <CategoryBannerCard
-                    images={[
-                        '/images/banners/kids-1.webp',
-                        '/images/banners/kids-2.webp',
-                        '/images/banners/kids-3.webp',
-                        '/images/banners/kids-4.webp',
-                    ]}
-                    tagline="PLAYFUL & COZY"
-                    title="KIDS' COLLECTION"
-                    onClick={() => handleCategoryClick('pakaian-anak')}
-                />
-                <CategoryBannerCard
-                    images={[
-                        '/images/banners/family-1.webp',
-                        '/images/banners/family-2.webp',
-                        '/images/banners/family-3.webp',
-                        '/images/banners/family-4.webp',
-                    ]}
-                    tagline="MATCHING MOMENTS"
-                    title="FAMILY SET"
-                    onClick={() => handleCategoryClick('family-set')}
-                />
+            {/* Category tiles — static, one image each */}
+            <section className="pb-4 pt-10 md:pt-14">
+                <Container>
+                    <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0">
+                        {CATEGORY_TILES.map((tile) => (
+                            <CategoryTile key={tile.slug} {...tile} onClick={() => handleCategoryClick(tile.slug)} />
+                        ))}
+                    </div>
+                </Container>
             </section>
-            {/* Dynamic Flash Sale Banner */}
+
+            {/* Dynamic Flash Sale */}
             {flashSale && flashSale.is_active && flashSale.products && flashSale.products.length > 0 && (
                 <FlashSaleBanner flashSale={flashSale} />
             )}
 
+            {/* Always-present scroll target for the hero / "Lihat katalog produk"
+                links — the section below is conditional and can't provide it. */}
+            <div id="catalog" className="scroll-mt-[var(--sf-header-h)]" />
 
-            {/* Always-present scroll target for the "BELANJA SEKARANG" / "Lihat
-                Katalog Produk" buttons above — the New Arrivals section itself
-                is conditionally rendered (see below) and can't be relied on
-                to provide the #catalog anchor by itself. */}
-            <div id="catalog" />
-
-            {/* New Arrivals Grid — admin-pinned via the ⭐ toggle on /admin/products.
-                Section is hidden entirely (not shown with a "no products" message)
+            {/* New Arrivals (admin-pinned) or filtered results. Hidden entirely
                 when nothing's pinned and there's no active filter/search. */}
-            {(filters.category || filters.search || highlightProducts.length > 0) && (
-            <section className="py-16 px-4 md:py-24 md:px-10 max-w-[1280px] mx-auto bg-white">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-8 border-b border-gray-100 pb-8">
-                    <div>
-                        <span className="text-[10px] font-extrabold tracking-[0.2em] uppercase text-gray-400">
-                            {filters.category
-                                ? categories.find(c => c.slug === filters.category)?.name || filters.category
-                                : 'CURATED COLLECTION'}
-                        </span>
-                        <h2 className="text-3xl font-extrabold uppercase tracking-wider mt-1.5" style={{ fontFamily: "'Outfit', sans-serif" }}>
-                            {filters.search ? `"${filters.search}"` : filters.category ? 'PRODUK' : 'NEW ARRIVALS'}
-                        </h2>
-                        <Link
-                            href={route('storefront.products', filters.category ? { category: filters.category } : {})}
-                            className="inline-block mt-2 text-[11px] font-bold uppercase tracking-[0.15em] text-gray-500 hover:text-black underline underline-offset-4 transition-colors"
+            {showCatalog && (
+                <Section deferred>
+                    <SectionHeading
+                        eyebrow={activeCategoryName || 'Curated collection'}
+                        title={filters.search ? `"${filters.search}"` : filters.category ? 'Produk' : 'New Arrivals'}
+                        action={{
+                            href: route('storefront.products', filters.category ? { category: filters.category } : {}),
+                            label: 'Lihat semua produk',
+                        }}
+                    />
+
+                    {!isFiltered ? (
+                        <ProductGrid>
+                            {highlightProducts.map(({ label, product }) => (
+                                <ProductCard key={product.id} product={product} label={label} imageFit="contain" />
+                            ))}
+                        </ProductGrid>
+                    ) : products.length === 0 ? (
+                        <EmptyState
+                            icon={SearchX}
+                            title="Tidak ada produk"
+                            description="Kami tidak menemukan produk yang sesuai dengan kriteria Anda."
                         >
-                            Lihat Semua Produk →
-                        </Link>
-                    </div>
-                </div>
-
-                {/* Highlight Grid — products pinned by admins, auto-cycling color */}
-                {!filters.category && !filters.search ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-                        {highlightProducts.map(({ label, product }) => (
-                            <HighlightProductCard key={product.id} label={label} product={product} formatCurrency={formatCurrency} />
-                        ))}
-                    </div>
-                ) : products.length === 0 ? (
-                    <div className="py-24 text-center">
-                        <p className="text-xl font-bold uppercase tracking-widest text-[#111111] mb-2">Tidak Ada Produk</p>
-                        <p className="text-sm text-[#666666] mb-8">Kami tidak menemukan produk yang sesuai dengan kriteria Anda.</p>
-                        <button
-                            onClick={() => router.get(route('storefront.home'))}
-                            className="bg-black text-white px-8 py-3.5 text-[10px] font-bold uppercase tracking-[0.2em] hover:bg-gray-800 transition-all rounded-sm shadow-md cursor-pointer"
-                        >
-                            RESET PENCARIAN
-                        </button>
-                    </div>
-                ) : (
-                    <div className="flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory no-scrollbar scroll-smooth">
-                        {products.map((product) => {
-                            const mainImage = product.images && product.images[0]
-                                ? product.images[0]
-                                : 'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=800&auto=format&fit=crop&q=60';
-                            const isFlashSale = product.is_flash_sale_active;
-                            const discount = isFlashSale
-                                ? (product.flash_sale?.discount_type === 'percentage'
-                                    ? Math.round(product.flash_sale.discount_value)
-                                    : Math.round((1 - product.flash_sale_price / product.base_price) * 100))
-                                : (product.sale_price && product.base_price
-                                    ? Math.round((1 - product.sale_price / product.base_price) * 100)
-                                    : null);
-                            return (
-                                <div key={product.id} className="group flex flex-col h-full bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 flex-shrink-0 snap-start w-[45vw] sm:w-[240px]">
-                                    {/* Image with hover effect */}
-                                    <div className="relative aspect-[3/4] overflow-hidden bg-gray-55 flex-shrink-0">
-                                        <Link href={route('storefront.product', product.slug)} className="block w-full h-full">
-                                            <img
-                                                src={mainImage}
-                                                alt={product.name}
-                                                className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
-                                            />
-                                        </Link>
-
-                                        {discount && (
-                                            <span className="absolute top-3 left-3 bg-[#c22e2e] text-white text-[9px] font-black px-2 py-0.75 uppercase tracking-wider rounded-md shadow-md">
-                                                {isFlashSale ? '⚡ ' : ''}{discount}% OFF
-                                            </span>
-                                        )}
-
-                                        {/* Floating Heart Icon for Wishlist (Simulated UI) */}
-                                        <button className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-xs flex items-center justify-center text-gray-500 hover:text-[#c22e2e] hover:bg-white shadow-md transition-all cursor-pointer border-none outline-none">
-                                            <Heart className="w-4 h-4 fill-transparent transition-colors" />
-                                        </button>
-
-                                        {/* Hover Slide-up Button */}
-                                        <Link
-                                            href={route('storefront.product', product.slug)}
-                                            className="absolute bottom-0 left-0 right-0 bg-[#111111]/90 backdrop-blur-xs text-white py-3.5 text-[9px] font-bold tracking-[0.2em] uppercase text-center transform translate-y-full group-hover:translate-y-0 transition-transform duration-300"
-                                        >
-                                            BELI SEKARANG
-                                        </Link>
-                                    </div>
-                                    {/* Info */}
-                                    <div className="p-4 flex-grow flex flex-col justify-between bg-white border-t border-gray-50">
-                                        <div className="space-y-1">
-                                            <p className="text-[9px] font-black tracking-widest uppercase text-gray-400">
-                                                iLOOK
-                                            </p>
-                                            <Link href={route('storefront.product', product.slug)}>
-                                                <h3 className="text-xs sm:text-[13px] font-bold text-gray-800 hover:text-black transition-colors line-clamp-1 mt-0.5 leading-snug">
-                                                    {product.name}
-                                                </h3>
-                                            </Link>
-                                        </div>
-                                        <div className="flex items-center gap-2 pt-2 mt-2 border-t border-gray-50/50">
-                                            {isFlashSale ? (
-                                                <>
-                                                    <span className="text-[13px] sm:text-sm font-extrabold text-[#c22e2e]">
-                                                        {formatCurrency(product.flash_sale_price)}
-                                                    </span>
-                                                    <span className="text-[11px] text-gray-400 line-through">
-                                                        {formatCurrency(product.base_price)}
-                                                    </span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <span className="text-[13px] sm:text-sm font-extrabold text-black">
-                                                        {formatCurrency(product.sale_price || product.base_price)}
-                                                    </span>
-                                                    {product.sale_price && (
-                                                        <span className="text-[11px] text-gray-400 line-through">
-                                                            {formatCurrency(product.base_price)}
-                                                        </span>
-                                                    )}
-                                                </>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </section>
+                            <Button size="lg" onClick={() => router.get(route('storefront.home'))}>
+                                Reset pencarian
+                            </Button>
+                        </EmptyState>
+                    ) : (
+                        <ProductGrid>
+                            {products.map((product) => (
+                                <ProductCard key={product.id} product={product} imageFit="contain" />
+                            ))}
+                        </ProductGrid>
+                    )}
+                </Section>
             )}
 
-            {/* Kategori Populer — 4 equal columns */}
-            <section className="pb-16 md:pb-24 px-4 md:px-10 max-w-[1280px] mx-auto select-none">
-                <h2 className="text-2xl md:text-3xl font-extrabold uppercase tracking-tight mb-8 md:mb-12 text-[#111111]" style={{ fontFamily: "'Outfit', sans-serif" }}>Kategori Populer</h2>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-5">
+            {/* Kategori Populer */}
+            <Section deferred className={cn(showCatalog && 'pt-0 md:pt-0')}>
+                <SectionHeading eyebrow="Belanja per kategori" title="Kategori Populer" />
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
                     {bentoCategories.map((cat, idx) => (
-                        <div
+                        <button
                             key={cat?.slug || idx}
-                            className="relative group overflow-hidden bg-[#eeeeee] cursor-pointer aspect-[3/4] rounded-2xl shadow-sm hover:shadow-lg transition-all duration-500"
+                            type="button"
                             onClick={() => handleCategoryClick(cat?.slug)}
+                            className="group text-left"
                         >
-                            <img
-                                src={bentoImages[idx]}
-                                alt={cat?.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-1000"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent flex flex-col justify-end p-5 md:p-6">
-                                <h3 className="text-xl md:text-2xl font-black text-white lowercase leading-none mb-1" style={{ fontFamily: "'Outfit', sans-serif" }}>
+                            <div className="relative aspect-[4/5] overflow-hidden rounded-sm bg-muted">
+                                <SmartImage
+                                    src={POPULAR_IMAGES[idx]}
+                                    alt={cat?.name}
+                                    sizes="(min-width: 768px) 25vw, 50vw"
+                                    imgClassName="transition-transform duration-700 ease-out md:group-hover:scale-[1.03]"
+                                />
+                            </div>
+                            <div className="mt-3 flex items-center justify-between gap-2">
+                                <h3 className="font-display text-lg font-medium capitalize leading-tight text-foreground md:text-xl">
                                     {(cat?.name || '').toLowerCase()}
                                 </h3>
-                                <p className="text-[11px] font-medium lowercase text-white/80">collection</p>
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform md:group-hover:translate-x-0.5" />
                             </div>
-                        </div>
+                        </button>
                     ))}
                 </div>
-            </section>
+            </Section>
 
-            {/* Service Highlights */}
-            <section className="border-t border-gray-150 py-16 px-6 md:py-24 md:px-10 bg-gray-50/50 select-none">
-                <div className="max-w-[1280px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
-                    <div className="flex flex-col items-center text-center p-8 bg-white border border-gray-100 rounded-2xl shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-300">
-                        <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mb-6 shadow-sm">
-                            <Truck className="w-6 h-6 text-[#111111]" />
-                        </div>
-                        <h4 className="text-lg font-bold mb-2.5 text-[#111111]">Free Shipping</h4>
-                        <p className="text-xs text-gray-500 max-w-[240px] leading-relaxed">Gratis ongkir hingga IDR 10.000 tanpa minimum transaksi</p>
-                    </div>
-                    <div className="flex flex-col items-center text-center p-8 bg-white border border-gray-100 rounded-2xl shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-300">
-                        <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mb-6 shadow-sm">
-                            <RefreshCw className="w-6 h-6 text-[#111111]" />
-                        </div>
-                        <h4 className="text-lg font-bold mb-2.5 text-[#111111]">Easy Returns</h4>
-                        <p className="text-xs text-gray-500 max-w-[240px] leading-relaxed">Gratis pengembalian barang maksimal 7 hari setelah diterima</p>
-                    </div>
-                    <div className="flex flex-col items-center text-center p-8 bg-white border border-gray-100 rounded-2xl shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-300">
-                        <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mb-6 shadow-sm">
-                            <Store className="w-6 h-6 text-[#111111]" />
-                        </div>
-                        <h4 className="text-lg font-bold mb-2.5 text-[#111111]">Click &amp; Collect</h4>
-                        <p className="text-xs text-gray-500 max-w-[240px] leading-relaxed">Belanja online, ambil di store pilihan tanpa minimum transaksi</p>
-                    </div>
-                </div>
-            </section>
+            {/* Service highlights — slim 3-up row */}
+            <Section tone="muted" deferred className="border-t py-8 md:py-12">
+                <ul className="grid grid-cols-3 gap-3 md:gap-10">
+                    {SERVICES.map(({ icon: Icon, title, text }) => (
+                        <li key={title} className="flex flex-col items-center gap-2 text-center md:flex-row md:items-start md:gap-4 md:text-left">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border bg-background">
+                                <Icon className="h-4 w-4 text-foreground" strokeWidth={1.5} />
+                            </span>
+                            <div>
+                                <h4 className="text-xs font-semibold text-foreground sm:text-sm">{title}</h4>
+                                <p className="mt-1 hidden text-xs leading-relaxed text-muted-foreground sm:block">{text}</p>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            </Section>
         </StorefrontLayout>
     );
 }

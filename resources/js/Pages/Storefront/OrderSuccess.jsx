@@ -1,159 +1,148 @@
 import React from 'react';
 import StorefrontLayout from '@/Layouts/StorefrontLayout';
 import { Head, Link } from '@inertiajs/react';
-import { 
-    CheckCircle, 
-    Sparkles, 
-    Truck, 
-    ShoppingBag, 
-    ArrowRight, 
-    MapPin, 
-    Info 
+import {
+    Check,
+    Sparkles,
+    ShoppingBag,
+    MapPin,
 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Separator } from '@/Components/ui/separator';
+import { formatCurrency } from '@/lib/format';
+import Container from '@/Components/storefront/Container';
+
+function Eyebrow({ icon: Icon, children }) {
+    return (
+        <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+            {Icon && <Icon className="h-3.5 w-3.5" />}
+            {children}
+        </h3>
+    );
+}
 
 export default function OrderSuccess({ order }) {
-    const formatCurrency = (val) => {
-        return new Intl.NumberFormat('id-ID', {
-            style: 'currency',
-            currency: 'IDR',
-            minimumFractionDigits: 0
-        }).format(val);
-    };
-
     return (
         <StorefrontLayout>
             <Head title="Pembayaran Sukses - iLook Fashion" />
 
-            <div className="px-10 py-10 max-w-[1280px] mx-auto">
-            <div className="max-w-2xl mx-auto space-y-6 text-xs text-[#747878]">
-                {/* Header Success */}
-                <div className="text-center py-6 space-y-3">
-                    <div className="inline-flex items-center justify-center p-3 rounded-none bg-white text-[#212121] border border-[#212121]">
-                        <CheckCircle className="w-12 h-12 stroke-[1.5]" />
+            <Container size="narrow" className="py-12 md:py-20">
+                <div className="mx-auto max-w-2xl space-y-8">
+                    {/* Header success */}
+                    <div className="text-center">
+                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-foreground/80 text-foreground animate-in fade-in zoom-in-95 duration-500">
+                            <Check className="h-7 w-7" strokeWidth={1.5} />
+                        </div>
+                        <p className="mt-6 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Terima kasih</p>
+                        <h1 className="mt-2 font-display text-4xl font-medium leading-tight text-foreground md:text-5xl">Pembayaran Berhasil</h1>
+                        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
+                            Pesanan Anda telah diterima dan langsung kami proses.
+                        </p>
                     </div>
-                    <div className="space-y-1">
-                        <h1 className="text-2xl font-extrabold text-[#212121] uppercase tracking-wider">Pembayaran Berhasil!</h1>
-                        <p className="text-[#747878] text-xs font-bold uppercase tracking-wider">Pesanan Anda telah diterima dan langsung kami proses.</p>
-                    </div>
-                </div>
 
-                {/* Ginee Omnichannel Integration Status Report */}
-                <div className="bg-white p-5 rounded-none border border-[#E0E0E0] space-y-3">
-                    <h3 className="text-sm font-extrabold text-[#212121] flex items-center gap-2 uppercase tracking-widest">
-                        <Sparkles className="w-4.5 h-4.5 text-[#212121]" />
-                        <span>Omnichannel Ginee Sync Report</span>
-                    </h3>
-                    
-                    {order.ginee_order_id ? (
-                        <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-[#212121] font-bold bg-[#f9f9f9] border border-[#E0E0E0] p-2.5 rounded-none text-[10px] uppercase tracking-wider">
-                                <span className="w-2 h-2 rounded-full bg-[#212121]"></span>
-                                <span>Tersinkronisasi Riil ke Ginee OMS</span>
+                    {/* Receipt details */}
+                    <section className="rounded-sm border bg-card">
+                        <div className="grid grid-cols-1 gap-4 border-b p-5 sm:grid-cols-2 sm:p-6">
+                            <div>
+                                <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Nomor Pesanan</p>
+                                <p className="mt-1 font-mono text-sm font-medium text-foreground">{order.order_number}</p>
                             </div>
-                            <p className="text-[#747878] text-[10px] leading-relaxed">
-                                Pesanan ini telah berhasil dipush secara real-time ke akun Ginee Anda dengan **Ginee Order ID: <span className="font-mono text-[#212121] font-extrabold">{order.ginee_order_id}</span>**. Pengurangan stok inventaris global di Shopee/Tokopedia akan dilakukan secara otomatis oleh Ginee.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-[#530A0C] font-bold bg-[#530A0C]/5 border border-[#530A0C]/20 p-2.5 rounded-none text-[10px] uppercase tracking-wider">
-                                <span className="w-2 h-2 rounded-full bg-[#530A0C]"></span>
-                                <span>Terbuat Lokal (Ginee Sync Di-skip/Mock)</span>
+                            <div>
+                                <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Metode Pembayaran</p>
+                                <p className="mt-1 text-sm text-foreground">{order.payment_method}</p>
                             </div>
-                            <p className="text-[#747878] text-[10px] leading-relaxed">
-                                Pesanan tercatat sukses di database lokal iLook Shop. Sinkronisasi otomatis ke Ginee dilewati karena Ginee API Key Anda berjalan pada mode sandbox tanpa toko/gudang riil yang dikaitkan.
-                            </p>
                         </div>
-                    )}
-                </div>
 
-                {/* Receipt Details Card */}
-                <div className="bg-white p-6 rounded-none border border-[#E0E0E0] space-y-4">
-                    <h3 className="text-sm font-extrabold text-[#212121] border-b border-[#E0E0E0] pb-2 flex items-center gap-1.5 uppercase tracking-widest">
-                        <span>Rincian Pembelian</span>
-                    </h3>
+                        {/* Delivery metadata */}
+                        {order.shipping && (
+                            <div className="space-y-2 border-b p-5 sm:p-6">
+                                <Eyebrow icon={MapPin}>Informasi Pengiriman</Eyebrow>
+                                <div className="space-y-1 text-sm">
+                                    <p className="text-foreground">{order.shipping.recipient_name} ({order.shipping.phone})</p>
+                                    <p className="leading-relaxed text-muted-foreground">{order.shipping.address}</p>
+                                    <p className="pt-1 text-muted-foreground">
+                                        Kurir: <span className="font-medium uppercase text-foreground">{order.shipping.courier} {order.shipping.service}</span>
+                                        {' '}(Ongkir: {formatCurrency(order.shipping.shipping_cost)})
+                                    </p>
+                                </div>
+                            </div>
+                        )}
 
-                    {/* Meta information row */}
-                    <div className="grid grid-cols-2 gap-4 border-b border-[#E0E0E0] pb-3 text-xs">
-                        <div className="space-y-0.5">
-                            <span className="text-[10px] text-[#747878] uppercase font-bold tracking-wider">Nomor Pesanan</span>
-                            <span className="font-mono text-[#212121] font-extrabold block">{order.order_number}</span>
+                        {/* Items */}
+                        <div className="space-y-2 p-5 sm:p-6">
+                            <Eyebrow icon={ShoppingBag}>Item yang Dibeli</Eyebrow>
+                            <ul className="divide-y">
+                                {order.items.map((item) => (
+                                    <li key={item.id} className="flex items-start justify-between gap-4 py-3 text-sm">
+                                        <div className="min-w-0">
+                                            <p className="text-foreground">{item.product_name}</p>
+                                            <p className="mt-0.5 text-xs text-muted-foreground">Varian: {item.variant_name} × {item.quantity}</p>
+                                        </div>
+                                        <span className="shrink-0 tabular-nums text-foreground">{formatCurrency(item.total_price)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            {/* Totals */}
+                            <Separator className="!mt-3" />
+                            <dl className="ml-auto max-w-xs space-y-2 pt-3 text-sm">
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-muted-foreground">Subtotal</dt>
+                                    <dd className="tabular-nums text-foreground">{formatCurrency(order.subtotal)}</dd>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <dt className="text-muted-foreground">Ongkir</dt>
+                                    <dd className="tabular-nums text-foreground">{formatCurrency(order.shipping_cost)}</dd>
+                                </div>
+                                <div className="flex items-baseline justify-between border-t pt-3">
+                                    <dt className="font-medium text-foreground">Total Dibayar</dt>
+                                    <dd className="text-lg font-medium tabular-nums text-foreground">{formatCurrency(order.total_amount)}</dd>
+                                </div>
+                            </dl>
                         </div>
-                        <div className="space-y-0.5">
-                            <span className="text-[10px] text-[#747878] uppercase font-bold tracking-wider">Metode Pembayaran</span>
-                            <span className="text-[#212121] font-bold block">{order.payment_method}</span>
-                        </div>
-                    </div>
+                    </section>
 
-                    {/* Delivery metadata */}
-                    {order.shipping && (
-                        <div className="space-y-2 border-b border-[#E0E0E0] pb-3 text-xs">
-                            <h4 className="text-[10px] text-[#747878] uppercase font-extrabold flex items-center gap-1 tracking-wider">
-                                <MapPin className="w-3.5 h-3.5" /> Informasi Pengiriman
-                            </h4>
-                            <div className="space-y-1 pl-4">
-                                <p className="text-[#212121] font-bold">{order.shipping.recipient_name} ({order.shipping.phone})</p>
-                                <p className="text-[#747878] text-[11px] leading-relaxed">{order.shipping.address}</p>
-                                <p className="text-[#212121] text-[11px] font-bold mt-1">
-                                    Kurir: <span className="uppercase text-[#530A0C] font-extrabold">{order.shipping.courier} {order.shipping.service}</span> (Ongkir: {formatCurrency(order.shipping.shipping_cost)})
+                    {/* Ginee omnichannel sync status */}
+                    <section className="rounded-sm border bg-secondary/40 p-5 sm:p-6">
+                        <Eyebrow icon={Sparkles}>Omnichannel Ginee Sync Report</Eyebrow>
+                        {order.ginee_order_id ? (
+                            <div className="mt-3 space-y-2">
+                                <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                    Tersinkronisasi riil ke Ginee OMS
+                                </p>
+                                <p className="text-xs leading-relaxed text-muted-foreground">
+                                    Pesanan ini telah berhasil dipush secara real-time ke akun Ginee Anda dengan Ginee Order ID:{' '}
+                                    <span className="font-mono font-medium text-foreground">{order.ginee_order_id}</span>.
+                                    Pengurangan stok inventaris global di Shopee/Tokopedia akan dilakukan secara otomatis oleh Ginee.
                                 </p>
                             </div>
-                        </div>
-                    )}
+                        ) : (
+                            <div className="mt-3 space-y-2">
+                                <p className="flex items-center gap-2 text-sm font-medium text-brand">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+                                    Terbuat lokal (Ginee sync di-skip/mock)
+                                </p>
+                                <p className="text-xs leading-relaxed text-muted-foreground">
+                                    Pesanan tercatat sukses di database lokal iLook Shop. Sinkronisasi otomatis ke Ginee dilewati karena Ginee API Key Anda berjalan pada mode sandbox tanpa toko/gudang riil yang dikaitkan.
+                                </p>
+                            </div>
+                        )}
+                    </section>
 
-                    {/* Items row */}
-                    <div className="space-y-2.5 text-xs">
-                        <h4 className="text-[10px] text-[#747878] uppercase font-extrabold flex items-center gap-1 tracking-wider">
-                            <ShoppingBag className="w-3.5 h-3.5" /> Item yang Dibeli
-                        </h4>
-                        <div className="divide-y divide-[#E0E0E0] pl-4">
-                            {order.items.map((item) => (
-                                <div key={item.id} className="py-2 flex justify-between items-center text-[11px]">
-                                    <div>
-                                        <span className="font-bold text-[#212121] block uppercase tracking-wider">{item.product_name}</span>
-                                        <span className="text-[#747878] block">Varian: {item.variant_name} x {item.quantity}</span>
-                                    </div>
-                                    <span className="font-extrabold text-[#212121]">{formatCurrency(item.total_price)}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Totals row summary */}
-                    <div className="border-t border-[#E0E0E0] pt-3 space-y-2 text-right text-xs">
-                        <div className="flex justify-between items-center max-w-xs ml-auto">
-                            <span>Subtotal</span>
-                            <span className="font-bold text-[#212121]">{formatCurrency(order.subtotal)}</span>
-                        </div>
-                        <div className="flex justify-between items-center max-w-xs ml-auto">
-                            <span>Ongkir</span>
-                            <span className="font-bold text-[#212121]">{formatCurrency(order.shipping_cost)}</span>
-                        </div>
-                        <div className="flex justify-between items-baseline max-w-xs ml-auto border-t border-[#E0E0E0] pt-2">
-                            <span className="font-bold text-[#212121]">Total Dibayar</span>
-                            <span className="text-sm font-extrabold text-[#530A0C]">{formatCurrency(order.total_amount)}</span>
-                        </div>
+                    {/* Next steps */}
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                        <Button asChild size="lg" className="h-12 flex-1">
+                            <Link href={route('storefront.home')}>Belanja Lagi</Link>
+                        </Button>
+                        <Button asChild size="lg" variant="outline" className="h-12 flex-1">
+                            <a href={`https://wa.me/6281234567890`} target="_blank" rel="noopener noreferrer">
+                                Hubungi CS Toko
+                            </a>
+                        </Button>
                     </div>
                 </div>
-
-                {/* Footer Buttons navigation */}
-                <div className="flex gap-4">
-                    <Link 
-                        href={route('storefront.home')}
-                        className="flex-1 flex items-center justify-center gap-2 py-4 px-6 rounded-none text-xs font-bold bg-black hover:bg-black/90 text-white transition-all uppercase tracking-widest"
-                    >
-                        <span>Belanja Lagi</span>
-                    </Link>
-                    <a
-                        href={`https://wa.me/6281234567890`}
-                        target="_blank"
-                        className="flex-1 flex items-center justify-center gap-2 py-4 px-6 rounded-none text-xs font-bold border border-black hover:bg-black hover:text-white text-black transition-all uppercase tracking-widest"
-                    >
-                        <span>Hubungi CS Toko</span>
-                    </a>
-                </div>
-            </div>
-            </div>
+            </Container>
         </StorefrontLayout>
     );
 }

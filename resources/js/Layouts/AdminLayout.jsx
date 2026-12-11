@@ -13,6 +13,7 @@ import {
     User,
     Bell,
     ChevronRight,
+    ChevronDown,
     Search,
     Sparkles,
     Star,
@@ -21,12 +22,25 @@ import {
     CreditCard,
     Video,
     Percent,
+    AlertCircle,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from '@/Components/ui/button';
+import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import { Alert, AlertDescription } from '@/Components/ui/alert';
+import { Separator } from '@/Components/ui/separator';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/Components/ui/dropdown-menu';
 
 export default function AdminLayout({ children }) {
     const { auth, flash = {} } = usePage().props;
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-    const [showProfileDropdown, setShowProfileDropdown] = useState(false);
     const url = usePage().url;
 
     const navItems = [
@@ -57,13 +71,15 @@ export default function AdminLayout({ children }) {
         return seg.charAt(0).toUpperCase() + seg.slice(1);
     };
 
+    const userInitial = auth?.user?.name ? auth.user.name[0] : 'A';
+
     return (
-        <div className="admin-root min-h-screen flex font-sans overflow-x-hidden" style={{ fontFamily: "'Inter', sans-serif" }}>
+        <div className="min-h-screen flex overflow-x-hidden bg-muted/40 font-sans text-foreground" style={{ fontFamily: "'Inter', sans-serif" }}>
 
             {/* ── Overlay mobile ── */}
             {isSidebarOpen && (
                 <div
-                    className="fixed inset-0 z-30 bg-black/20 lg:hidden"
+                    className="fixed inset-0 z-30 bg-black/40 lg:hidden"
                     onClick={() => setIsSidebarOpen(false)}
                 />
             )}
@@ -72,188 +88,203 @@ export default function AdminLayout({ children }) {
                 SIDEBAR
             ═══════════════════════════════ */}
             <aside
-                className={`
-                    admin-sidebar fixed inset-y-0 left-0 z-40 w-64 flex flex-col
-                    transform transition-transform duration-300 ease-in-out
-                    lg:translate-x-0 lg:static lg:h-screen
-                    ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-                `}
+                className={cn(
+                    'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground',
+                    'transform transition-transform duration-300 ease-in-out',
+                    'lg:static lg:h-screen lg:translate-x-0',
+                    isSidebarOpen ? 'translate-x-0' : '-translate-x-full',
+                )}
             >
                 {/* Logo */}
-                <div className="h-16 flex items-center justify-between px-5 border-b border-gray-100">
+                <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
                     <Link href="/admin" className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-gray-900 flex items-center justify-center flex-shrink-0">
-                            <span className="text-white font-bold text-sm">iL</span>
+                        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                            <span className="text-sm font-bold">iL</span>
                         </div>
-                        <div>
-                            <span className="font-bold text-gray-900 text-[15px] leading-none tracking-tight">
+                        <div className="grid leading-tight">
+                            <span className="text-sm font-semibold tracking-tight text-sidebar-accent-foreground">
                                 iLook Fashion
                             </span>
-                            <p className="text-[10px] text-gray-400 font-medium tracking-wide mt-0.5">
-                                Admin Panel
-                            </p>
+                            <span className="text-xs text-muted-foreground">Admin Panel</span>
                         </div>
                     </Link>
-                    <button
+                    <Button
+                        variant="ghost"
+                        size="icon"
                         onClick={() => setIsSidebarOpen(false)}
-                        className="lg:hidden p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                        className="h-7 w-7 text-muted-foreground lg:hidden"
                     >
-                        <X className="w-4 h-4" />
-                    </button>
+                        <X />
+                        <span className="sr-only">Tutup sidebar</span>
+                    </Button>
                 </div>
 
                 {/* Nav */}
-                <nav className="flex-1 overflow-y-auto px-3 py-5">
-                    {/* Label */}
-                    <p className="text-[10.5px] font-semibold uppercase tracking-widest text-gray-400 px-3 mb-3">
+                <nav className="flex-1 overflow-y-auto px-3 py-4">
+                    <p className="mb-2 px-2 text-xs font-medium text-muted-foreground">
                         Store Manager
                     </p>
 
-                    <div className="space-y-0.5">
+                    <ul className="flex flex-col gap-0.5">
                         {navItems.map((item) => {
                             const Icon = item.icon;
                             const isActive = item.path === '/admin'
                                 ? (url === '/admin' || url.startsWith('/admin?'))
                                 : (url === item.path || url.startsWith(item.path + '/') || url.startsWith(item.path + '?'));
                             return (
-                                <Link
-                                    key={item.name}
-                                    href={route(item.route)}
-                                    className={`admin-nav-item ${isActive ? 'active' : ''}`}
-                                >
-                                    <Icon
-                                        className={`w-[18px] h-[18px] flex-shrink-0 ${isActive ? 'text-emerald-600' : 'text-gray-400'}`}
-                                    />
-                                    <span className="flex-1">{item.name}</span>
-                                    {isActive && (
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                    )}
-                                </Link>
+                                <li key={item.name}>
+                                    <Link
+                                        href={route(item.route)}
+                                        data-active={isActive}
+                                        className={cn(
+                                            'flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-sm transition-colors',
+                                            'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                            isActive && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+                                        )}
+                                    >
+                                        <Icon className={cn('h-4 w-4 flex-shrink-0', isActive ? 'text-sidebar-accent-foreground' : 'text-muted-foreground')} />
+                                        <span className="flex-1 truncate">{item.name}</span>
+                                        {isActive && (
+                                            <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-500" />
+                                        )}
+                                    </Link>
+                                </li>
                             );
                         })}
-                    </div>
+                    </ul>
                 </nav>
 
                 {/* User Footer */}
-                <div className="border-t border-gray-100 p-4">
-                    <div className="flex items-center gap-3 mb-3">
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center font-bold text-white text-sm flex-shrink-0 uppercase shadow-sm">
-                            {auth?.user?.name ? auth.user.name[0] : 'A'}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <h4 className="text-sm font-semibold text-gray-800 truncate leading-tight">
+                <div className="border-t border-sidebar-border p-3">
+                    <div className="mb-3 flex items-center gap-3 px-1">
+                        <Avatar className="h-8 w-8">
+                            <AvatarFallback className="bg-primary text-xs font-semibold uppercase text-primary-foreground">
+                                {userInitial}
+                            </AvatarFallback>
+                        </Avatar>
+                        <div className="grid min-w-0 flex-1 leading-tight">
+                            <span className="truncate text-sm font-semibold text-sidebar-accent-foreground">
                                 {auth?.user?.name || 'Administrator'}
-                            </h4>
-                            <p className="text-[11px] text-gray-400 truncate mt-0.5">
+                            </span>
+                            <span className="truncate text-xs text-muted-foreground">
                                 {auth?.user?.email || 'admin@ilookfashion.com'}
-                            </p>
+                            </span>
                         </div>
                     </div>
-                    <button
+                    <Button
+                        variant="outline"
+                        size="sm"
                         onClick={handleLogout}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-red-500 hover:text-red-600 hover:bg-red-50 border border-red-100 rounded-lg transition-all"
+                        className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >
-                        <LogOut className="w-3.5 h-3.5" />
+                        <LogOut />
                         <span>Keluar Panel</span>
-                    </button>
+                    </Button>
                 </div>
             </aside>
 
             {/* ═══════════════════════════════
                 MAIN AREA
             ═══════════════════════════════ */}
-            <div className="flex-1 flex flex-col min-w-0 lg:h-screen lg:overflow-hidden">
+            <div className="flex min-w-0 flex-1 flex-col lg:h-screen lg:overflow-hidden">
 
                 {/* TOP BAR */}
-                <header className="admin-topbar h-16 flex items-center justify-between px-5 md:px-7 z-30 flex-shrink-0">
+                <header className="z-30 flex h-16 flex-shrink-0 items-center justify-between gap-4 border-b bg-background px-4 md:px-6">
                     {/* Left */}
-                    <div className="flex items-center gap-4">
-                        <button
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="ghost"
+                            size="icon"
                             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                            className="p-2 rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-all"
+                            className="text-muted-foreground"
                         >
-                            <Menu className="w-5 h-5" />
-                        </button>
+                            <Menu />
+                            <span className="sr-only">Toggle sidebar</span>
+                        </Button>
+
+                        <Separator orientation="vertical" className="mr-1 hidden h-4 sm:block" />
 
                         {/* Breadcrumb */}
-                        <div className="hidden sm:flex items-center gap-1.5 text-sm text-gray-400">
-                            <span className="text-gray-400">Admin</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                            <span className="text-gray-800 font-semibold">{currentPageName()}</span>
-                        </div>
+                        <nav className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
+                            <span>Admin</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                            <span className="font-medium text-foreground">{currentPageName()}</span>
+                        </nav>
                     </div>
 
                     {/* Right */}
                     <div className="flex items-center gap-2">
                         {/* Search */}
-                        <div className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-gray-400 text-sm w-52">
-                            <Search className="w-4 h-4 flex-shrink-0" />
-                            <span className="text-xs text-gray-400">Cari sesuatu...</span>
+                        <div className="hidden h-9 w-52 items-center gap-2 rounded-md border border-input bg-muted/50 px-3 text-sm text-muted-foreground md:flex">
+                            <Search className="h-4 w-4 flex-shrink-0" />
+                            <span className="text-xs">Cari sesuatu...</span>
                         </div>
 
                         {/* Notif Bell */}
-                        <div className="relative">
-                            <button className="relative p-2 rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-all">
-                                <Bell className="w-5 h-5" />
-                                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
-                            </button>
-                        </div>
+                        <Button variant="ghost" size="icon" className="relative text-muted-foreground">
+                            <Bell />
+                            <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background" />
+                            <span className="sr-only">Notifikasi</span>
+                        </Button>
 
                         {/* Profile Dropdown */}
-                        <div className="relative">
-                            <button
-                                onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 transition-all shadow-sm"
-                            >
-                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center font-bold text-white text-xs uppercase">
-                                    {auth?.user?.name ? auth.user.name[0] : 'A'}
-                                </div>
-                                <span className="text-sm font-medium hidden md:inline text-gray-700">
-                                    {auth?.user?.name || 'Admin'}
-                                </span>
-                                <ChevronRight className="w-3.5 h-3.5 text-gray-400 rotate-90 hidden md:inline" />
-                            </button>
-
-                            {showProfileDropdown && (
-                                <>
-                                    <div className="fixed inset-0 z-40" onClick={() => setShowProfileDropdown(false)} />
-                                    <div className="absolute right-0 mt-2 w-48 rounded-xl bg-white border border-gray-200 shadow-xl p-1.5 z-50">
-                                        <Link
-                                            href={route('profile.edit')}
-                                            className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-all"
-                                        >
-                                            <User className="w-4 h-4 text-gray-400" />
-                                            <span>Profil Saya</span>
-                                        </Link>
-                                        <hr className="my-1 border-gray-100" />
-                                        <button
-                                            onClick={handleLogout}
-                                            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-red-500 hover:bg-red-50 rounded-lg transition-all text-left"
-                                        >
-                                            <LogOut className="w-4 h-4" />
-                                            <span>Logout</span>
-                                        </button>
-                                    </div>
-                                </>
-                            )}
-                        </div>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" className="h-9 gap-2 px-2">
+                                    <Avatar className="h-6 w-6">
+                                        <AvatarFallback className="bg-primary text-[11px] font-semibold uppercase text-primary-foreground">
+                                            {userInitial}
+                                        </AvatarFallback>
+                                    </Avatar>
+                                    <span className="hidden text-sm font-medium md:inline">
+                                        {auth?.user?.name || 'Admin'}
+                                    </span>
+                                    <ChevronDown className="hidden text-muted-foreground md:inline" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuLabel className="grid font-normal leading-tight">
+                                    <span className="truncate text-sm font-semibold">{auth?.user?.name || 'Admin'}</span>
+                                    {auth?.user?.email && (
+                                        <span className="truncate text-xs text-muted-foreground">{auth.user.email}</span>
+                                    )}
+                                </DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem asChild>
+                                    <Link href={route('profile.edit')} className="cursor-pointer">
+                                        <User className="h-4 w-4 text-muted-foreground" />
+                                        <span>Profil Saya</span>
+                                    </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                    onSelect={handleLogout}
+                                    className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                >
+                                    <LogOut className="h-4 w-4" />
+                                    <span>Logout</span>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </header>
 
                 {/* CONTENT */}
-                <main className="flex-1 overflow-y-auto p-5 md:p-7" style={{ background: '#f0f2f5' }}>
+                <main className="flex-1 overflow-y-auto bg-muted/40 p-4 md:p-6">
                     {/* Flash success */}
                     {flash?.success && (
-                        <div className="mb-5 px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 flex items-center gap-3">
-                            <Sparkles className="w-4 h-4 flex-shrink-0 text-emerald-500" />
-                            <span className="text-sm font-medium">{flash.success}</span>
-                        </div>
+                        <Alert variant="success" className="mb-5">
+                            <Sparkles className="h-4 w-4" />
+                            <AlertDescription className="font-medium">{flash.success}</AlertDescription>
+                        </Alert>
                     )}
                     {/* Flash error */}
                     {flash?.error && (
-                        <div className="mb-5 px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-red-600 flex items-center gap-3">
-                            <span className="text-sm font-medium">{flash.error}</span>
-                        </div>
+                        <Alert variant="destructive" className="mb-5 bg-destructive/5">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertDescription className="font-medium">{flash.error}</AlertDescription>
+                        </Alert>
                     )}
 
                     {children}

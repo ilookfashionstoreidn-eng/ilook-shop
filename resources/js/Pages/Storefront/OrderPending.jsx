@@ -5,6 +5,7 @@ import {
     Clock,
     CreditCard,
     CheckCircle2,
+    Check,
     ArrowRight,
     Copy,
     Building2,
@@ -14,9 +15,85 @@ import {
     RefreshCw,
     Upload,
     FileText,
-    Check,
+    AlertCircle,
+    ExternalLink,
 } from 'lucide-react';
 import axios from 'axios';
+import { cn } from '@/lib/utils';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Alert, AlertDescription, AlertTitle } from '@/Components/ui/alert';
+import { toast } from '@/Components/ui/sonner';
+import Container from '@/Components/storefront/Container';
+import PageHeader from '@/Components/storefront/PageHeader';
+import { formatCurrency } from '@/lib/format';
+import { usePageVisible } from '@/hooks/useLowEndDevice';
+
+const labelCls = 'block text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground';
+
+const MIDTRANS_METHODS = [
+    { icon: Building2, label: 'Virtual Account', desc: 'BCA, BNI, BRI, Mandiri' },
+    { icon: Wallet, label: 'E-Wallet', desc: 'GoPay, OVO, Dana' },
+    { icon: QrCode, label: 'QRIS', desc: 'Semua dompet digital' },
+    { icon: CreditCard, label: 'Kartu Kredit', desc: 'Visa, Mastercard' },
+];
+
+/** Small, isolated payment-status line (only re-renders when its props change). */
+const PaymentStatusLine = React.memo(function PaymentStatusLine({ status, isManual, polling }) {
+    if (status === 'paid') {
+        return (
+            <p className="flex items-center gap-2 text-sm font-medium text-green-700">
+                <CheckCircle2 className="h-4 w-4" />
+                Mengalihkan ke halaman sukses...
+            </p>
+        );
+    }
+    if (isManual) {
+        return (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Clock className="h-4 w-4" />
+                Lengkapi pembayaran transfer Anda dan unggah bukti transfer.
+            </p>
+        );
+    }
+    return (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="relative flex h-2 w-2 shrink-0">
+                <span className={cn('h-2 w-2 rounded-full bg-amber-500', polling && 'animate-pulse')} />
+            </span>
+            {polling
+                ? 'Sistem sedang memverifikasi pembayaran Anda secara otomatis...'
+                : 'Pengecekan otomatis dijeda saat tab tidak aktif.'}
+        </p>
+    );
+});
+
+/** Copyable value row used in the bank-account card. */
+function CopyRow({ label, value, mono, onCopy, copyLabel }) {
+    return (
+        <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+                <span className={labelCls}>{label}</span>
+                <span className={cn('mt-0.5 block break-all text-base font-medium text-foreground', mono && 'font-mono tracking-wide')}>
+                    {value}
+                </span>
+            </div>
+            {onCopy && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onCopy}
+                    className="h-9 shrink-0 gap-1.5 rounded-md text-xs [&_svg]:size-3.5"
+                    title={copyLabel}
+                >
+                    <Copy /> Salin
+                </Button>
+            )}
+        </div>
+    );
+}
 
 export default function OrderPending({ order, midtransClientKey, midtransSnapUrl }) {
     const snapScriptLoaded = useRef(false);
@@ -25,6 +102,7 @@ export default function OrderPending({ order, midtransClientKey, midtransSnapUrl
     const [copiedAmount, setCopiedAmount] = useState(false);
     const [pollingStatus, setPollingStatus] = useState('checking'); // checking | paid | pending | failed
     const pollingRef = useRef(null);
+    const pageVisible = usePageVisible();
 
     // Manual payment upload states
     const [proofFile, setProofFile] = useState(null);
@@ -32,7 +110,11 @@ export default function OrderPending({ order, midtransClientKey, midtransSnapUrl
     const [uploadError, setUploadError] = useState('');
 
     // Auto-polling: cek status pembayaran setiap 5 detik
+    // (dijeda saat tab tersembunyi, berhenti setelah status final 'paid')
+    const isFinal = pollingStatus === 'paid';
     useEffect(() => {
+        if (!pageVisible || isFinal) return undefined;
+
         const checkStatus = async () => {
             try {
                 const res = await axios.get(`/orders/${order.id}/payment/status`);
@@ -49,16 +131,13 @@ export default function OrderPending({ order, midtransClientKey, midtransSnapUrl
             }
         };
 
-        // Cek langsung saat halaman dibuka
+        // Cek langsung saat halaman dibuka / tab kembali aktif
         checkStatus();
         // Lalu cek setiap 5 detik
         pollingRef.current = setInterval(checkStatus, 5000);
 
         return () => clearInterval(pollingRef.current);
-    }, [order.id]);
-
-    const formatCurrency = (val) =>
-        new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(val);
+    }, [order.id, pageVisible, isFinal]);
 
     // Load Midtrans Snap.js
     useEffect(() => {
@@ -125,7 +204,7 @@ export default function OrderPending({ order, midtransClientKey, midtransSnapUrl
 
     const handleCopyAccount = (num) => {
         navigator.clipboard.writeText(num).then(() => {
-            alert('Nomor rekening berhasil disalin!');
+            toast.success('Nomor rekening berhasil disalin!');
         });
     };
 
@@ -175,333 +254,305 @@ export default function OrderPending({ order, midtransClientKey, midtransSnapUrl
         { label: 'Diproses & Dikirim', done: ['shipped', 'delivered'].includes(order.status) },
     ];
 
+    const isManual = order.payment_method === 'manual_transfer';
+
     return (
         <StorefrontLayout>
             <Head title={`Pesanan ${order.order_number} — Menunggu Pembayaran`} />
 
-            <div className="px-4 sm:px-10 py-10 max-w-[900px] mx-auto space-y-6">
-
-                {/* Header */}
-                <div className="border-b border-[#E0E0E0] pb-4">
-                    <div className="flex items-center gap-3">
-                        {pollingStatus === 'paid' ? (
-                            <CheckCircle2 className="w-6 h-6 text-green-500" />
-                        ) : (
-                            <Clock className="w-6 h-6 text-amber-500" />
-                        )}
-                        <div>
-                            <h1 className="text-xl font-extrabold tracking-widest text-[#212121] uppercase">
-                                {pollingStatus === 'paid' ? 'Pembayaran Dikonfirmasi!' : 'Menunggu Pembayaran'}
-                            </h1>
-                            <p className="text-[#747878] text-xs mt-0.5 flex items-center gap-1.5">
-                                {pollingStatus === 'paid' ? (
-                                    <span className="text-green-600 font-bold">✓ Mengalihkan ke halaman sukses...</span>
-                                ) : order.payment_method === 'manual_transfer' ? (
-                                    <span>Lengkapi pembayaran transfer Anda dan unggah bukti transfer.</span>
-                                ) : (
-                                    <>
-                                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
-                                        <span>Sistem sedang memverifikasi pembayaran Anda secara otomatis...</span>
-                                    </>
-                                )}
-                            </p>
-                        </div>
-                    </div>
+            <PageHeader
+                breadcrumbs={[
+                    { label: 'Pesanan Saya', href: route('storefront.my-orders') },
+                    { label: `#${order.order_number}` },
+                ]}
+                eyebrow="Pembayaran"
+                title={pollingStatus === 'paid' ? 'Pembayaran dikonfirmasi' : 'Menunggu pembayaran'}
+            >
+                <div className="mt-4">
+                    <PaymentStatusLine status={pollingStatus} isManual={isManual} polling={pageVisible} />
                 </div>
+            </PageHeader>
 
-                {/* Order Number + Status */}
-                <div className="bg-amber-50 border border-amber-200 p-5 rounded-none space-y-3">
-                    <div className="flex items-center justify-between flex-wrap gap-3">
+            <Container size="narrow" className="py-8 md:py-12">
+                {/* Amount due + order number */}
+                <section className="border bg-card px-5 py-6 sm:px-8 sm:py-8">
+                    <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-[#747878]">Nomor Pesanan</p>
-                            <div className="flex items-center gap-2 mt-1">
-                                <span className="text-lg font-extrabold text-[#212121] tracking-wider">{order.order_number}</span>
-                                <button
+                            <p className={labelCls}>Total pembayaran</p>
+                            <p className="mt-2 font-display text-4xl font-medium leading-none tabular-nums text-foreground md:text-5xl">
+                                {formatCurrency(order.total_amount)}
+                            </p>
+                            {isManual && (
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    onClick={handleCopyAmount}
+                                    className="mt-3 h-auto gap-1.5 p-0 text-xs text-muted-foreground underline-offset-4 hover:text-foreground [&_svg]:size-3.5"
+                                >
+                                    {copiedAmount ? <Check className="text-green-700" /> : <Copy />}
+                                    {copiedAmount ? 'Disalin' : 'Salin jumlah'}
+                                </Button>
+                            )}
+                        </div>
+                        <div className="sm:text-right">
+                            <p className={labelCls}>Nomor pesanan</p>
+                            <div className="mt-1 flex items-center gap-1 sm:justify-end">
+                                <span className="font-mono text-sm font-medium tracking-wide text-foreground">{order.order_number}</span>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
                                     onClick={handleCopy}
-                                    className="text-[#747878] hover:text-[#212121] transition-colors"
+                                    className="h-8 w-8 rounded-md text-muted-foreground hover:text-foreground [&_svg]:size-3.5"
                                     title="Salin nomor pesanan"
                                 >
-                                    {copied ? <CheckCircle2 className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
-                                </button>
+                                    {copied ? <Check className="text-green-700" /> : <Copy />}
+                                </Button>
                             </div>
                         </div>
-                        <div className="text-right">
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-[#747878]">Total Pembayaran</p>
-                            <p className="text-xl font-extrabold text-[#530A0C]">{formatCurrency(order.total_amount)}</p>
-                        </div>
                     </div>
 
-                    {/* Progress Steps */}
-                    <div className="flex items-center gap-1 pt-2">
+                    {/* Progress steps */}
+                    <ol className="mt-8 grid grid-cols-4 gap-2 border-t pt-6">
                         {statusSteps.map((step, idx) => (
-                            <React.Fragment key={idx}>
-                                <div className="flex flex-col items-center gap-1 flex-1">
-                                    <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold border-2 transition-all ${
-                                        step.done 
-                                            ? 'bg-[#212121] border-[#212121] text-white' 
-                                            : step.active 
-                                                ? 'border-amber-400 bg-amber-50 text-amber-600 animate-pulse' 
-                                                : 'border-[#E0E0E0] bg-white text-[#747878]'
-                                    }`}>
-                                        {step.done ? <CheckCircle2 className="w-3 h-3" /> : idx + 1}
-                                    </div>
-                                    <span className={`text-[8px] font-bold text-center leading-tight ${step.active ? 'text-amber-600' : step.done ? 'text-[#212121]' : 'text-[#747878]'}`}>
-                                        {step.label}
-                                    </span>
-                                </div>
-                                {idx < statusSteps.length - 1 && (
-                                    <div className={`h-0.5 flex-1 mb-4 ${step.done ? 'bg-[#212121]' : 'bg-[#E0E0E0]'}`} />
-                                )}
-                            </React.Fragment>
+                            <li key={idx} className="flex flex-col gap-2">
+                                <span
+                                    className={cn(
+                                        'h-0.5 w-full',
+                                        step.done ? 'bg-foreground' : step.active ? 'bg-amber-500' : 'bg-border',
+                                    )}
+                                />
+                                <span
+                                    className={cn(
+                                        'text-[11px] leading-snug',
+                                        step.active ? 'font-medium text-amber-800' : step.done ? 'text-foreground' : 'text-muted-foreground',
+                                    )}
+                                >
+                                    {step.label}
+                                </span>
+                            </li>
                         ))}
-                    </div>
-                </div>
+                    </ol>
+                </section>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Left: Payment Methods */}
-                    {order.payment_method === 'manual_transfer' ? (
-                        <div className="bg-white border border-[#E0E0E0] p-5 space-y-4">
-                            <h2 className="text-sm font-extrabold text-[#212121] uppercase tracking-widest flex items-center gap-2">
-                                <Building2 className="w-4 h-4" />
-                                Transfer Bank Manual
+                <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_320px]">
+                    {/* Left: Payment */}
+                    {isManual ? (
+                        <section className="space-y-6 border bg-card px-5 py-6 sm:px-6">
+                            <h2 className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground">
+                                <Building2 className="h-4 w-4 text-muted-foreground" />
+                                Transfer bank manual
                             </h2>
 
-                            <div className="bg-gray-50 border border-[#E0E0E0] p-4 text-xs space-y-3">
-                                <p className="text-[#747878] leading-relaxed">
-                                    Silakan transfer tepat sebesar jumlah di bawah ke salah satu rekening resmi berikut:
-                                </p>
+                            <p className="text-sm leading-relaxed text-muted-foreground">
+                                Silakan transfer tepat sebesar jumlah di atas ke rekening resmi berikut:
+                            </p>
 
-                                <div className="p-3 bg-white border border-[#E0E0E0] flex justify-between items-center">
-                                    <div>
-                                        <span className="text-[10px] text-[#747878] uppercase font-bold tracking-wider block">Total Transfer</span>
-                                        <span className="text-base font-extrabold text-[#530A0C]">{formatCurrency(order.total_amount)}</span>
-                                    </div>
-                                    <button
-                                        onClick={handleCopyAmount}
-                                        className="text-[#747878] hover:text-[#212121] transition-colors flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider border border-[#E0E0E0] px-2.5 py-1"
-                                    >
-                                        {copiedAmount ? <CheckCircle2 className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
-                                        {copiedAmount ? 'Disalin' : 'Salin Jumlah'}
-                                    </button>
+                            {order.bank_account ? (
+                                <div className="space-y-4 border bg-secondary/50 p-4 sm:p-5">
+                                    <CopyRow label="Bank tujuan" value={order.bank_account.bank_name} />
+                                    <CopyRow
+                                        label="Nomor rekening"
+                                        value={order.bank_account.account_number}
+                                        mono
+                                        onCopy={() => handleCopyAccount(order.bank_account.account_number)}
+                                        copyLabel="Salin No Rekening"
+                                    />
+                                    <CopyRow label="Atas nama" value={order.bank_account.account_holder} />
                                 </div>
-
-                                {order.bank_account ? (
-                                    <div className="p-3 bg-white border border-[#E0E0E0] space-y-2">
-                                        <div>
-                                            <span className="text-[10px] text-[#747878] uppercase font-bold tracking-wider block">Bank Tujuan</span>
-                                            <span className="font-extrabold text-sm text-[#212121]">{order.bank_account.bank_name}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center">
-                                            <div>
-                                                <span className="text-[10px] text-[#747878] uppercase font-bold tracking-wider block">Nomor Rekening</span>
-                                                <span className="font-mono text-sm font-extrabold text-[#212121]">{order.bank_account.account_number}</span>
-                                            </div>
-                                            <button
-                                                onClick={() => handleCopyAccount(order.bank_account.account_number)}
-                                                className="p-1 border border-[#E0E0E0] text-[#747878] hover:text-[#212121]"
-                                                title="Salin No Rekening"
-                                            >
-                                                <Copy className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
-                                        <div>
-                                            <span className="text-[10px] text-[#747878] uppercase font-bold tracking-wider block">Nama Penerima (Atas Nama)</span>
-                                            <span className="font-bold text-[#212121]">{order.bank_account.account_holder}</span>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="p-3 bg-red-50 border border-red-200 text-red-700">
+                            ) : (
+                                <Alert variant="destructive" className="rounded-md">
+                                    <AlertDescription className="text-sm">
                                         Data rekening bank tidak ditemukan. Harap hubungi Customer Service.
-                                    </div>
-                                )}
-                            </div>
+                                    </AlertDescription>
+                                </Alert>
+                            )}
 
                             {/* Payment proof upload / status */}
-                            <div className="border-t border-[#E0E0E0] pt-4 space-y-3">
-                                <h3 className="text-xs font-bold text-[#212121] uppercase tracking-wider">Bukti Pembayaran</h3>
+                            <div className="space-y-4 border-t pt-6">
+                                <h3 className={labelCls}>Bukti pembayaran</h3>
 
                                 {order.payment_proof ? (
                                     <div className="space-y-3">
-                                        <div className="p-3 bg-green-50 border border-green-200 text-green-700 text-xs rounded-none flex items-start gap-2">
-                                            <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                                            <div>
-                                                <p className="font-bold">Bukti transfer sudah diunggah!</p>
-                                                <p className="text-[10px] opacity-90 mt-0.5">Admin sedang memverifikasi pembayaran Anda. Setelah dikonfirmasi, pesanan akan langsung diproses.</p>
-                                            </div>
-                                        </div>
-                                        
-                                        <div className="border border-[#E0E0E0] p-2 bg-gray-50 flex items-center justify-between">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <FileText className="w-5 h-5 text-[#212121] flex-shrink-0" />
-                                                <span className="text-[10px] text-[#747878] truncate font-mono">Lihat Bukti Transfer</span>
-                                            </div>
-                                            <a 
-                                                href={order.payment_proof} 
-                                                target="_blank" 
+                                        <Alert variant="success" className="rounded-md">
+                                            <CheckCircle2 className="h-4 w-4" />
+                                            <AlertTitle className="text-sm font-medium">Bukti transfer sudah diunggah</AlertTitle>
+                                            <AlertDescription className="text-xs leading-relaxed opacity-90">
+                                                Admin sedang memverifikasi pembayaran Anda. Setelah dikonfirmasi, pesanan akan langsung diproses.
+                                            </AlertDescription>
+                                        </Alert>
+
+                                        <div className="flex items-center justify-between gap-3 border px-3 py-2.5">
+                                            <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                                                <FileText className="h-4 w-4 shrink-0" />
+                                                <span className="truncate">Lihat bukti transfer</span>
+                                            </span>
+                                            <a
+                                                href={order.payment_proof}
+                                                target="_blank"
                                                 rel="noreferrer"
-                                                className="text-[10px] font-extrabold uppercase tracking-wider text-[#212121] hover:underline"
+                                                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground underline-offset-4 hover:underline"
                                             >
-                                                Buka File
+                                                Buka file <ExternalLink className="h-3 w-3" />
                                             </a>
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-[11px] leading-relaxed rounded-none">
-                                        Belum ada bukti transfer yang diunggah. Silakan lakukan transfer terlebih dahulu, lalu upload foto/screenshot struk bukti transfer di bawah ini.
-                                    </div>
+                                    <Alert variant="warning" className="rounded-md">
+                                        <AlertCircle className="h-4 w-4" />
+                                        <AlertDescription className="text-xs leading-relaxed">
+                                            Belum ada bukti transfer yang diunggah. Silakan lakukan transfer terlebih dahulu, lalu unggah foto/screenshot struk bukti transfer di bawah ini.
+                                        </AlertDescription>
+                                    </Alert>
                                 )}
 
                                 {/* Form upload if unpaid */}
                                 {order.payment_status !== 'paid' && (
-                                    <form onSubmit={handleUploadProof} className="space-y-3">
-                                        <div className="space-y-1.5">
-                                            <label className="text-[10px] text-[#747878] font-bold uppercase tracking-wider block">Unggah File (Max 2MB, JPG/PNG/PDF)</label>
-                                            <input 
-                                                type="file" 
+                                    <form onSubmit={handleUploadProof} className="space-y-4">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="payment-proof" className="text-xs">Unggah file (maks. 2MB, JPG/PNG/PDF)</Label>
+                                            <Input
+                                                id="payment-proof"
+                                                type="file"
                                                 required
                                                 onChange={handleFileChange}
                                                 accept="image/*,application/pdf"
-                                                className="w-full bg-white border border-[#E0E0E0] p-2 text-xs focus:outline-none focus:border-[#212121]"
+                                                className="h-auto cursor-pointer rounded-md bg-background p-2 text-xs file:mr-3 file:text-xs file:font-medium"
                                             />
-                                            {uploadError && <p className="text-xs text-red-600 font-bold mt-1">{uploadError}</p>}
+                                            {uploadError && <p className="text-xs font-medium text-destructive">{uploadError}</p>}
                                         </div>
 
-                                        <button
+                                        <Button
                                             type="submit"
+                                            size="lg"
                                             disabled={uploading || !proofFile}
-                                            className="w-full flex items-center justify-center gap-2 py-3 bg-[#212121] text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all"
+                                            className="h-12 w-full gap-2 rounded-md"
                                         >
                                             {uploading ? (
-                                                <><RefreshCw className="w-4 h-4 animate-spin" /><span>Mengunggah Bukti...</span></>
+                                                <><RefreshCw className="animate-spin" /><span>Mengunggah bukti...</span></>
                                             ) : (
-                                                <><Upload className="w-4 h-4" /><span>Kirim Bukti Transfer</span></>
+                                                <><Upload /><span>Kirim bukti transfer</span></>
                                             )}
-                                        </button>
+                                        </Button>
                                     </form>
                                 )}
                             </div>
-                        </div>
+                        </section>
                     ) : (
-                        <div className="bg-white border border-[#E0E0E0] p-5 space-y-4">
-                            <h2 className="text-sm font-extrabold text-[#212121] uppercase tracking-widest flex items-center gap-2">
-                                <CreditCard className="w-4 h-4" />
-                                Selesaikan Pembayaran
+                        <section className="space-y-5 border bg-card px-5 py-6 sm:px-6">
+                            <h2 className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground">
+                                <CreditCard className="h-4 w-4 text-muted-foreground" />
+                                Selesaikan pembayaran
                             </h2>
 
-                            <p className="text-[11px] text-[#747878] leading-relaxed">
+                            <p className="text-sm leading-relaxed text-muted-foreground">
                                 Klik tombol di bawah untuk melanjutkan ke halaman pembayaran Midtrans. Pilih metode yang sesuai:
                             </p>
 
-                            <div className="grid grid-cols-2 gap-2">
-                                {[
-                                    { icon: Building2, label: 'Virtual Account', desc: 'BCA, BNI, BRI, Mandiri' },
-                                    { icon: Wallet, label: 'E-Wallet', desc: 'GoPay, OVO, Dana' },
-                                    { icon: QrCode, label: 'QRIS', desc: 'Semua dompet digital' },
-                                    { icon: CreditCard, label: 'Kartu Kredit', desc: 'Visa, Mastercard' },
-                                ].map((m, i) => (
-                                    <div key={i} className="p-2.5 border border-[#E0E0E0] bg-[#f9f9f9] flex items-center gap-2">
-                                        <m.icon className="w-4 h-4 text-[#212121] flex-shrink-0" />
-                                        <div>
-                                            <p className="text-[9px] font-bold uppercase tracking-wide text-[#212121]">{m.label}</p>
-                                            <p className="text-[8px] text-[#747878]">{m.desc}</p>
+                            <ul className="grid grid-cols-1 gap-px border bg-border min-[400px]:grid-cols-2">
+                                {MIDTRANS_METHODS.map((m) => (
+                                    <li key={m.label} className="flex items-center gap-3 bg-card px-3 py-3">
+                                        <m.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-medium text-foreground">{m.label}</p>
+                                            <p className="text-[11px] text-muted-foreground">{m.desc}</p>
                                         </div>
-                                    </div>
+                                    </li>
                                 ))}
-                            </div>
+                            </ul>
 
                             {/* Retry Payment Button */}
                             {order.payment_status !== 'paid' && (
-                                <button
+                                <Button
                                     id="btn-retry-payment"
+                                    size="lg"
                                     onClick={handleRetryPayment}
                                     disabled={retryLoading}
-                                    className="w-full flex items-center justify-center gap-2 py-3.5 rounded-none bg-[#212121] text-white text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all"
+                                    className="h-12 w-full gap-2 rounded-md"
                                 >
                                     {retryLoading ? (
-                                        <><RefreshCw className="w-4 h-4 animate-spin" /><span>Menghubungi Gateway...</span></>
+                                        <><RefreshCw className="animate-spin" /><span>Menghubungi gateway...</span></>
                                     ) : (
-                                        <><CreditCard className="w-4 h-4" /><span>Lanjutkan Pembayaran</span><ArrowRight className="w-3 h-3" /></>
+                                        <><CreditCard /><span>Lanjutkan pembayaran</span><ArrowRight /></>
                                     )}
-                                </button>
+                                </Button>
                             )}
 
                             {order.payment_status === 'paid' && (
-                                <div className="p-3 bg-green-50 border border-green-200 text-green-700 text-[11px] font-bold rounded-none flex items-center gap-2">
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    Pembayaran Sudah Dikonfirmasi
-                                </div>
+                                <Alert variant="success" className="rounded-md">
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    <AlertDescription className="text-sm font-medium">Pembayaran sudah dikonfirmasi</AlertDescription>
+                                </Alert>
                             )}
 
-                            <div className="flex items-center gap-2 text-[9px] text-[#747878]">
-                                <Shield className="w-3 h-3 flex-shrink-0" />
-                                <span>Secured by <strong>Midtrans</strong> — PCI DSS Certified</span>
-                            </div>
-                        </div>
+                            <p className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                <Shield className="h-3.5 w-3.5 shrink-0" />
+                                <span>Secured by <span className="font-medium text-foreground">Midtrans</span> — PCI DSS Certified</span>
+                            </p>
+                        </section>
                     )}
 
                     {/* Right: Order Summary */}
-                    <div className="bg-white border border-[#E0E0E0] p-5 space-y-4">
-                        <h2 className="text-sm font-extrabold text-[#212121] uppercase tracking-widest">
-                            Ringkasan Pesanan
+                    <aside className="space-y-5 self-start border bg-card px-5 py-6 md:sticky md:top-[calc(var(--sf-header-h)+24px)]">
+                        <h2 className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground">
+                            Ringkasan pesanan
                         </h2>
 
                         {/* Items */}
-                        <div className="divide-y divide-[#E0E0E0] max-h-40 overflow-y-auto">
+                        <ul className="max-h-48 divide-y overflow-y-auto">
                             {order.items?.map((item) => (
-                                <div key={item.id} className="py-2 flex justify-between items-start gap-2 text-[11px]">
+                                <li key={item.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
                                     <div className="min-w-0">
-                                        <p className="font-bold text-[#212121] truncate uppercase text-[10px] tracking-wider">{item.product_name}</p>
-                                        <p className="text-[#747878]">{item.variant_name} × {item.quantity}</p>
+                                        <p className="truncate text-sm text-foreground">{item.product_name}</p>
+                                        <p className="mt-0.5 text-muted-foreground">{item.variant_name} × {item.quantity}</p>
                                     </div>
-                                    <span className="font-bold text-[#212121] flex-shrink-0">{formatCurrency(item.unit_price * item.quantity)}</span>
-                                </div>
+                                    <span className="shrink-0 tabular-nums text-foreground">{formatCurrency(item.unit_price * item.quantity)}</span>
+                                </li>
                             ))}
+                        </ul>
+
+                        <div className="space-y-2 border-t pt-4 text-sm">
+                            <div className="flex justify-between gap-3">
+                                <span className="text-muted-foreground">Subtotal</span>
+                                <span className="tabular-nums text-foreground">{formatCurrency(order.subtotal)}</span>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-muted-foreground">Ongkos kirim ({order.shipping?.courier?.toUpperCase()})</span>
+                                <span className="tabular-nums text-foreground">{formatCurrency(order.shipping_cost)}</span>
+                            </div>
                         </div>
 
-                        <div className="border-t border-[#E0E0E0] pt-3 space-y-1.5 text-xs">
-                            <div className="flex justify-between">
-                                <span className="text-[#747878]">Subtotal</span>
-                                <span className="font-bold text-[#212121]">{formatCurrency(order.subtotal)}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-[#747878]">Ongkos Kirim ({order.shipping?.courier?.toUpperCase()})</span>
-                                <span className="font-bold text-[#212121]">{formatCurrency(order.shipping_cost)}</span>
-                            </div>
-                        </div>
-
-                        <div className="border-t border-[#E0E0E0] pt-3 flex justify-between items-baseline">
-                            <span className="font-bold text-[#212121] text-sm">Total</span>
-                            <span className="font-extrabold text-[#530A0C] text-base">{formatCurrency(order.total_amount)}</span>
+                        <div className="flex items-baseline justify-between border-t pt-4">
+                            <span className="text-sm font-medium text-foreground">Total</span>
+                            <span className="font-display text-2xl font-medium tabular-nums text-foreground">{formatCurrency(order.total_amount)}</span>
                         </div>
 
                         {/* Shipping info */}
                         {order.shipping && (
-                            <div className="border-t border-[#E0E0E0] pt-3 text-[10px] text-[#747878] space-y-1">
-                                <p className="font-bold text-[#212121] uppercase tracking-wider text-[9px]">Alamat Pengiriman</p>
-                                <p className="font-bold text-[#212121]">{order.shipping.recipient_name}</p>
+                            <div className="space-y-1 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+                                <p className={cn(labelCls, 'mb-2')}>Alamat pengiriman</p>
+                                <p className="font-medium text-foreground">{order.shipping.recipient_name}</p>
                                 <p>{order.shipping.address}</p>
                                 <p>{order.shipping.city}, {order.shipping.province}</p>
-                                <p className="mt-1">Kurir: <strong className="text-[#212121]">{order.shipping.courier?.toUpperCase()} {order.shipping.service}</strong></p>
+                                <p className="pt-1">Kurir: <span className="font-medium text-foreground">{order.shipping.courier?.toUpperCase()} {order.shipping.service}</span></p>
                             </div>
                         )}
-                    </div>
+                    </aside>
                 </div>
 
                 {/* Footer actions */}
-                <div className="flex flex-wrap gap-3 pt-2">
-                    <Link
-                        href={route('storefront.home')}
-                        className="flex items-center gap-2 px-5 py-2.5 border border-[#E0E0E0] bg-white text-[#747878] hover:text-[#212121] hover:border-[#212121] text-xs font-bold uppercase tracking-wider transition-all"
-                    >
-                        Lanjut Belanja
-                    </Link>
-                    <p className="text-[10px] text-[#747878] flex items-center">
-                        {order.payment_method === 'manual_transfer' 
-                            ? 'Pesanan Anda akan diproses setelah bukti transfer diverifikasi secara manual oleh admin.' 
+                <div className="mt-8 flex flex-col gap-4 border-t pt-6 sm:flex-row sm:items-center">
+                    <Button asChild variant="outline" className="h-11 rounded-md px-6">
+                        <Link href={route('storefront.home')}>
+                            Lanjut belanja
+                        </Link>
+                    </Button>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                        {isManual
+                            ? 'Pesanan Anda akan diproses setelah bukti transfer diverifikasi secara manual oleh admin.'
                             : 'Pesanan akan diproses otomatis setelah pembayaran dikonfirmasi Midtrans.'}
                     </p>
                 </div>
-            </div>
+            </Container>
         </StorefrontLayout>
     );
 }

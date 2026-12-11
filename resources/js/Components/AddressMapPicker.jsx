@@ -3,6 +3,8 @@ import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-lea
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LocateFixed, MapPin, Loader2 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Label } from '@/Components/ui/label';
 
 // react-leaflet's default marker icon paths break under Vite's asset
 // bundling — point them at the CDN copies instead of local imports.
@@ -89,25 +91,27 @@ export default function AddressMapPicker({ latitude, longitude, onLocationSelect
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-                <label className="text-[10px] text-[#747878] font-bold uppercase tracking-wider flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5" />
+                <Label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <MapPin className="h-3.5 w-3.5" />
                     Titik Lokasi di Peta (opsional)
-                </label>
-                <button
+                </Label>
+                <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={handleUseMyLocation}
                     disabled={loading}
-                    className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#212121] border border-[#E0E0E0] px-3 py-1.5 hover:border-[#212121] transition-colors disabled:opacity-50"
+                    className="h-7 gap-1.5 rounded-none px-3 text-[10px] font-bold uppercase tracking-wider shadow-none hover:border-foreground hover:bg-background [&_svg]:size-3.5"
                 >
-                    {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LocateFixed className="w-3.5 h-3.5" />}
+                    {loading ? <Loader2 className="animate-spin" /> : <LocateFixed />}
                     Gunakan Lokasi Saya
-                </button>
+                </Button>
             </div>
 
             {/* isolate: Leaflet's panes/controls use z-index values (400–1000)
                 that otherwise leak above the site's sticky header — this
                 creates a new stacking context so they stay contained here. */}
-            <div className="w-full h-[280px] border border-[#E0E0E0] overflow-hidden relative isolate z-0">
+            <div className="relative isolate z-0 h-[280px] w-full overflow-hidden border">
                 <MapContainer
                     center={position || DEFAULT_CENTER}
                     zoom={position ? 16 : 11}
@@ -138,17 +142,17 @@ export default function AddressMapPicker({ latitude, longitude, onLocationSelect
                 </MapContainer>
             </div>
 
-            <p className="text-[10px] text-[#747878] leading-relaxed">
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
                 Klik di peta atau geser pin untuk menandai lokasi persis — alamat lengkap akan terisi otomatis. Bisa diedit manual setelahnya.
             </p>
 
             {detectedAddress && !loading && (
-                <p className="text-[10px] text-[#212121] bg-gray-50 border border-[#E0E0E0] p-2">
+                <p className="border bg-muted/50 p-2 text-[10px] text-foreground">
                     <span className="font-bold uppercase tracking-wider">Terdeteksi: </span>
                     {detectedAddress}
                 </p>
             )}
-            {error && <p className="text-[10px] text-red-600">{error}</p>}
+            {error && <p className="text-[10px] text-destructive">{error}</p>}
         </div>
     );
 }

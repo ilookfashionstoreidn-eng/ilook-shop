@@ -24,6 +24,12 @@ import {
     Package,
     ReceiptText,
 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Badge } from '@/Components/ui/badge';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/Components/ui/card';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/Components/ui/table';
+import { Separator } from '@/Components/ui/separator';
+import { cn } from '@/lib/utils';
 
 export default function Dashboard({ stats, chartData, recentOrders, lowStockVariants, statusCounts, minStockThreshold }) {
 
@@ -40,63 +46,51 @@ export default function Dashboard({ stats, chartData, recentOrders, lowStockVari
             value: formatCurrency(stats.total_sales),
             desc: 'Dari pesanan terbayar',
             icon: DollarSign,
-            accent: '#10b981',
-            bg: '#f0fdf4',
-            border: '#bbf7d0',
-            iconBg: '#dcfce7',
+            iconClass: 'bg-emerald-100 text-emerald-600',
         },
         {
             title: 'Total Pesanan',
             value: stats.total_orders,
             desc: 'Seluruh status pesanan',
             icon: ShoppingBag,
-            accent: '#6366f1',
-            bg: '#f5f3ff',
-            border: '#ddd6fe',
-            iconBg: '#ede9fe',
+            iconClass: 'bg-indigo-100 text-indigo-600',
         },
         {
             title: 'Jumlah Produk',
             value: stats.total_products,
             desc: 'Terdaftar di katalog',
             icon: Layers,
-            accent: '#0ea5e9',
-            bg: '#f0f9ff',
-            border: '#bae6fd',
-            iconBg: '#e0f2fe',
+            iconClass: 'bg-sky-100 text-sky-600',
         },
         {
             title: 'Stok Kritis',
             value: stats.critical_stock,
             desc: `Varian stok ≤ ${minStockThreshold}`,
             icon: AlertTriangle,
-            accent: stats.critical_stock > 0 ? '#f59e0b' : '#10b981',
-            bg: stats.critical_stock > 0 ? '#fffbeb' : '#f0fdf4',
-            border: stats.critical_stock > 0 ? '#fde68a' : '#bbf7d0',
-            iconBg: stats.critical_stock > 0 ? '#fef3c7' : '#dcfce7',
+            iconClass: stats.critical_stock > 0 ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600',
         },
     ];
 
     const getStatusBadge = (status) => {
         const map = {
-            pending_payment: ['badge-amber', 'Pending'],
-            paid:            ['badge-blue',  'Lunas'],
-            processing:      ['badge-indigo','Diproses'],
-            shipped:         ['badge-cyan',  'Dikirim'],
-            delivered:       ['badge-green', 'Selesai'],
-            cancelled:       ['badge-red',   'Batal'],
-            returned:        ['badge-purple','Retur'],
+            pending_payment: ['warning', 'Pending'],
+            paid:            ['info',    'Lunas'],
+            processing:      ['indigo',  'Diproses'],
+            shipped:         ['cyan',    'Dikirim'],
+            delivered:       ['success', 'Selesai'],
+            cancelled:       ['danger',  'Batal'],
+            returned:        ['purple',  'Retur'],
         };
-        const [cls, label] = map[status] || ['badge-gray', status];
-        return <span className={`badge ${cls}`}>{label}</span>;
+        const [variant, label] = map[status] || ['muted', status];
+        return <Badge variant={variant}>{label}</Badge>;
     };
 
     /* ── Custom Tooltip ── */
     const ChartTooltip = ({ active, payload, label, formatter }) => {
         if (!active || !payload?.length) return null;
         return (
-            <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 shadow-lg text-sm">
-                <p className="font-semibold text-gray-700 mb-1">{label}</p>
+            <div className="rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+                <p className="mb-1 font-medium">{label}</p>
                 {payload.map((p, i) => (
                     <p key={i} style={{ color: p.color }} className="font-medium">
                         {formatter ? formatter(p.value) : p.value}
@@ -112,271 +106,258 @@ export default function Dashboard({ stats, chartData, recentOrders, lowStockVari
 
             <div className="flex flex-col gap-6">
 
-                {/* ═══ HERO BANNER ═══ */}
-                <div className="admin-hero text-white px-8 py-8 md:py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                    <div className="relative z-10">
-                        <p className="text-blue-300 text-xs font-semibold uppercase tracking-widest mb-2">
-                            iLook Fashion · Panel Admin
-                        </p>
-                        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white leading-tight">
-                            Selamat Datang di Dashboard
-                        </h1>
-                        <p className="text-blue-100/80 text-sm mt-2 max-w-md leading-relaxed">
-                            Pantau performa penjualan, stok produk, dan pesanan masuk — semuanya dalam satu tampilan terpadu.
-                        </p>
-                        <div className="flex items-center gap-3 mt-5">
-                            <Link
-                                href={route('admin.orders')}
-                                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-gray-900 font-semibold text-sm rounded-xl shadow hover:bg-gray-50 transition-all"
-                            >
-                                <ReceiptText className="w-4 h-4" />
-                                Lihat Pesanan
-                            </Link>
-                            <button
-                                onClick={() => window.location.reload()}
-                                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white/10 border border-white/20 text-white font-semibold text-sm rounded-xl hover:bg-white/20 transition-all backdrop-blur-sm"
-                            >
-                                <RefreshCw className="w-4 h-4" />
-                                Refresh
-                            </button>
+                {/* ═══ HERO ═══ */}
+                <Card>
+                    <CardContent className="flex flex-col justify-between gap-6 p-6 md:flex-row md:items-center">
+                        <div>
+                            <p className="mb-2 text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                                iLook Fashion · Panel Admin
+                            </p>
+                            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+                                Selamat Datang di Dashboard
+                            </h1>
+                            <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+                                Pantau performa penjualan, stok produk, dan pesanan masuk — semuanya dalam satu tampilan terpadu.
+                            </p>
+                            <div className="mt-5 flex items-center gap-3">
+                                <Button asChild>
+                                    <Link href={route('admin.orders')}>
+                                        <ReceiptText />
+                                        Lihat Pesanan
+                                    </Link>
+                                </Button>
+                                <Button variant="outline" onClick={() => window.location.reload()}>
+                                    <RefreshCw />
+                                    Refresh
+                                </Button>
+                            </div>
                         </div>
-                    </div>
 
-                    {/* Mini Stats inside hero */}
-                    <div className="relative z-10 flex gap-4 flex-wrap md:flex-nowrap">
-                        {[
-                            { label: 'Pesanan Hari Ini', value: chartData?.[6]?.orders ?? 0, icon: Package },
-                            { label: 'Pendapatan Hari Ini', value: formatCurrency(chartData?.[6]?.revenue ?? 0), icon: TrendingUp },
-                        ].map((item) => {
-                            const Icon = item.icon;
-                            return (
-                                <div key={item.label} className="bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl px-5 py-4 min-w-[150px]">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <Icon className="w-4 h-4 text-blue-300" />
-                                        <span className="text-[11px] text-blue-200/80 font-medium uppercase tracking-wider">{item.label}</span>
+                        {/* Mini Stats */}
+                        <div className="flex flex-wrap gap-4 md:flex-nowrap">
+                            {[
+                                { label: 'Pesanan Hari Ini', value: chartData?.[6]?.orders ?? 0, icon: Package },
+                                { label: 'Pendapatan Hari Ini', value: formatCurrency(chartData?.[6]?.revenue ?? 0), icon: TrendingUp },
+                            ].map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                    <div key={item.label} className="min-w-[150px] rounded-lg border bg-muted/50 px-5 py-4">
+                                        <div className="mb-2 flex items-center gap-2">
+                                            <Icon className="h-4 w-4 text-muted-foreground" />
+                                            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{item.label}</span>
+                                        </div>
+                                        <p className="text-xl font-bold">{item.value}</p>
                                     </div>
-                                    <p className="text-xl font-bold text-white">{item.value}</p>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
+                                );
+                            })}
+                        </div>
+                    </CardContent>
+                </Card>
 
                 {/* ═══ STAT CARDS ═══ */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {statCards.map((card) => {
                         const Icon = card.icon;
                         return (
-                            <div
-                                key={card.title}
-                                className="admin-card p-5 flex items-center justify-between"
-                                style={{ borderColor: card.border }}
-                            >
-                                <div className="space-y-1.5">
-                                    <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">
-                                        {card.title}
-                                    </p>
-                                    <h3
-                                        className="text-2xl font-bold tracking-tight"
-                                        style={{ color: '#111827', fontFamily: "'Outfit', sans-serif" }}
-                                    >
-                                        {card.value}
-                                    </h3>
-                                    <p className="text-xs text-gray-400">{card.desc}</p>
-                                </div>
-                                <div
-                                    className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0"
-                                    style={{ background: card.iconBg }}
-                                >
-                                    <Icon className="w-5 h-5" style={{ color: card.accent }} />
-                                </div>
-                            </div>
+                            <Card key={card.title}>
+                                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                                    <CardTitle className="text-sm font-medium">{card.title}</CardTitle>
+                                    <div className={cn('flex h-8 w-8 items-center justify-center rounded-md', card.iconClass)}>
+                                        <Icon className="h-4 w-4" />
+                                    </div>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="text-2xl font-bold tracking-tight">{card.value}</div>
+                                    <p className="text-xs text-muted-foreground">{card.desc}</p>
+                                </CardContent>
+                            </Card>
                         );
                     })}
                 </div>
 
                 {/* ═══ CHARTS ═══ */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                     {/* Area Chart — Revenue */}
-                    <div className="admin-card p-6 lg:col-span-2">
-                        <div className="flex items-center justify-between mb-5">
-                            <div>
-                                <h3 className="text-[15px] font-bold text-gray-800">
-                                    Performa Penjualan
-                                </h3>
-                                <p className="text-xs text-gray-400 mt-0.5">Pendapatan 7 hari terakhir</p>
+                    <Card className="lg:col-span-2">
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                            <div className="space-y-1.5">
+                                <CardTitle>Performa Penjualan</CardTitle>
+                                <CardDescription>Pendapatan 7 hari terakhir</CardDescription>
                             </div>
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-full">
-                                <TrendingUp className="w-3.5 h-3.5" />
+                            <Badge variant="success">
+                                <TrendingUp />
                                 Minggu Ini
-                            </span>
-                        </div>
-                        <div className="h-64 w-full">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-                                    <defs>
-                                        <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="0%"   stopColor="#10b981" stopOpacity={0.18} />
-                                            <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
-                                    <XAxis
-                                        dataKey="date"
-                                        stroke="#d1d5db"
-                                        tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                        tickLine={false}
-                                        axisLine={false}
-                                    />
-                                    <YAxis
-                                        stroke="#d1d5db"
-                                        tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                        tickLine={false}
-                                        axisLine={false}
-                                        tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-                                    />
-                                    <Tooltip
-                                        content={<ChartTooltip formatter={(v) => formatCurrency(v)} />}
-                                    />
-                                    <Area
-                                        type="monotone"
-                                        dataKey="revenue"
-                                        stroke="#10b981"
-                                        strokeWidth={2.5}
-                                        fill="url(#revGrad)"
-                                        dot={{ r: 3, fill: '#10b981', strokeWidth: 0 }}
-                                        activeDot={{ r: 5, fill: '#10b981' }}
-                                    />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
+                            </Badge>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="h-64 w-full">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                                        <defs>
+                                            <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="0%"   stopColor="#10b981" stopOpacity={0.18} />
+                                                <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+                                            </linearGradient>
+                                        </defs>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
+                                        <XAxis
+                                            dataKey="date"
+                                            stroke="#d1d5db"
+                                            tick={{ fill: '#9ca3af', fontSize: 11 }}
+                                            tickLine={false}
+                                            axisLine={false}
+                                        />
+                                        <YAxis
+                                            stroke="#d1d5db"
+                                            tick={{ fill: '#9ca3af', fontSize: 11 }}
+                                            tickLine={false}
+                                            axisLine={false}
+                                            tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                                        />
+                                        <Tooltip
+                                            content={<ChartTooltip formatter={(v) => formatCurrency(v)} />}
+                                        />
+                                        <Area
+                                            type="monotone"
+                                            dataKey="revenue"
+                                            stroke="#10b981"
+                                            strokeWidth={2.5}
+                                            fill="url(#revGrad)"
+                                            dot={{ r: 3, fill: '#10b981', strokeWidth: 0 }}
+                                            activeDot={{ r: 5, fill: '#10b981' }}
+                                        />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </CardContent>
+                    </Card>
 
                     {/* Bar Chart — Orders */}
-                    <div className="admin-card p-6">
-                        <div className="mb-5">
-                            <h3 className="text-[15px] font-bold text-gray-800">Volume Transaksi</h3>
-                            <p className="text-xs text-gray-400 mt-0.5">Jumlah pesanan harian</p>
-                        </div>
-                        <div className="h-64 w-full">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
-                                    <XAxis
-                                        dataKey="date"
-                                        stroke="#d1d5db"
-                                        tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                        tickLine={false}
-                                        axisLine={false}
-                                    />
-                                    <YAxis
-                                        stroke="#d1d5db"
-                                        tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                        tickLine={false}
-                                        axisLine={false}
-                                        allowDecimals={false}
-                                    />
-                                    <Tooltip content={<ChartTooltip formatter={(v) => `${v} pesanan`} />} />
-                                    <Bar dataKey="orders" fill="#6366f1" radius={[6, 6, 0, 0]} barSize={22} />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-
-                        {/* Status summary pills */}
-                        {statusCounts && Object.keys(statusCounts).length > 0 && (
-                            <div className="mt-5 pt-4 border-t border-gray-100">
-                                <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-                                    Ringkasan Status
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {Object.entries(statusCounts).slice(0, 4).map(([status, count]) => (
-                                        <span key={status} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 bg-gray-50 border border-gray-200 px-2.5 py-1 rounded-full">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
-                                            {status} ({count})
-                                        </span>
-                                    ))}
-                                </div>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Volume Transaksi</CardTitle>
+                            <CardDescription>Jumlah pesanan harian</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="h-64 w-full">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
+                                        <XAxis
+                                            dataKey="date"
+                                            stroke="#d1d5db"
+                                            tick={{ fill: '#9ca3af', fontSize: 11 }}
+                                            tickLine={false}
+                                            axisLine={false}
+                                        />
+                                        <YAxis
+                                            stroke="#d1d5db"
+                                            tick={{ fill: '#9ca3af', fontSize: 11 }}
+                                            tickLine={false}
+                                            axisLine={false}
+                                            allowDecimals={false}
+                                        />
+                                        <Tooltip content={<ChartTooltip formatter={(v) => `${v} pesanan`} />} />
+                                        <Bar dataKey="orders" fill="#6366f1" radius={[6, 6, 0, 0]} barSize={22} />
+                                    </BarChart>
+                                </ResponsiveContainer>
                             </div>
-                        )}
-                    </div>
+
+                            {/* Status summary pills */}
+                            {statusCounts && Object.keys(statusCounts).length > 0 && (
+                                <>
+                                    <Separator className="my-4" />
+                                    <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                                        Ringkasan Status
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {Object.entries(statusCounts).slice(0, 4).map(([status, count]) => (
+                                            <Badge key={status} variant="outline" className="font-medium">
+                                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                                                {status} ({count})
+                                            </Badge>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
+                        </CardContent>
+                    </Card>
                 </div>
 
                 {/* ═══ BOTTOM GRID: Recent Orders + Low Stock ═══ */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
 
                     {/* Recent Orders Table */}
-                    <div className="admin-card p-6 lg:col-span-2 overflow-hidden">
-                        <div className="flex items-center justify-between mb-5">
-                            <div>
-                                <h3 className="text-[15px] font-bold text-gray-800">Pesanan Terbaru</h3>
-                                <p className="text-xs text-gray-400 mt-0.5">Transaksi masuk teranyar</p>
+                    <Card className="overflow-hidden lg:col-span-2">
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                            <div className="space-y-1.5">
+                                <CardTitle>Pesanan Terbaru</CardTitle>
+                                <CardDescription>Transaksi masuk teranyar</CardDescription>
                             </div>
-                            <Link
-                                href={route('admin.orders')}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition-colors"
-                            >
-                                Lihat Semua
-                                <ArrowUpRight className="w-3.5 h-3.5" />
-                            </Link>
-                        </div>
-
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full admin-table">
-                                <thead>
-                                    <tr>
-                                        <th className="text-left">Invoice</th>
-                                        <th className="text-left">Pembeli</th>
-                                        <th className="text-left">Item</th>
-                                        <th className="text-left">Total</th>
-                                        <th className="text-left">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
+                            <Button asChild variant="ghost" size="sm">
+                                <Link href={route('admin.orders')}>
+                                    Lihat Semua
+                                    <ArrowUpRight />
+                                </Link>
+                            </Button>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Invoice</TableHead>
+                                        <TableHead>Pembeli</TableHead>
+                                        <TableHead>Item</TableHead>
+                                        <TableHead>Total</TableHead>
+                                        <TableHead>Status</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
                                     {recentOrders.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="5" className="py-8 text-center text-gray-400 text-sm">
+                                        <TableRow>
+                                            <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                                                 Belum ada pesanan masuk.
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     ) : (
                                         recentOrders.map((order) => (
-                                            <tr key={order.id}>
-                                                <td>
+                                            <TableRow key={order.id}>
+                                                <TableCell>
                                                     <Link
                                                         href={`${route('admin.orders')}?search=${order.order_number}`}
-                                                        className="font-mono text-[13px] font-semibold text-emerald-600 hover:text-emerald-700"
+                                                        className="font-mono text-[13px] font-semibold text-foreground underline-offset-4 hover:underline"
                                                     >
                                                         {order.order_number}
                                                     </Link>
-                                                </td>
-                                                <td className="font-medium text-gray-800">{order.buyer_name}</td>
-                                                <td className="text-gray-500">{order.items_count} pcs</td>
-                                                <td className="font-semibold text-gray-800">{formatCurrency(order.total_amount)}</td>
-                                                <td>{getStatusBadge(order.status)}</td>
-                                            </tr>
+                                                </TableCell>
+                                                <TableCell className="font-medium">{order.buyer_name}</TableCell>
+                                                <TableCell className="text-muted-foreground">{order.items_count} pcs</TableCell>
+                                                <TableCell className="font-semibold">{formatCurrency(order.total_amount)}</TableCell>
+                                                <TableCell>{getStatusBadge(order.status)}</TableCell>
+                                            </TableRow>
                                         ))
                                     )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
 
                     {/* Low Stock Alert */}
-                    <div className="admin-card p-6 flex flex-col gap-4">
-                        <div>
-                            <h3 className="text-[15px] font-bold text-gray-800">Alert Stok Kritis</h3>
-                            <p className="text-xs text-gray-400 mt-0.5">Varian produk hampir habis</p>
-                        </div>
+                    <Card className="flex flex-col">
+                        <CardHeader>
+                            <CardTitle>Alert Stok Kritis</CardTitle>
+                            <CardDescription>Varian produk hampir habis</CardDescription>
+                        </CardHeader>
 
-                        <div className="flex-1">
+                        <CardContent className="flex-1">
                             {lowStockVariants.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center text-center py-8 gap-3">
-                                    <div className="w-12 h-12 rounded-full bg-emerald-50 flex items-center justify-center">
-                                        <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+                                <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50">
+                                        <CheckCircle2 className="h-6 w-6 text-emerald-500" />
                                     </div>
                                     <div>
-                                        <p className="text-sm font-semibold text-gray-700">Semua Aman</p>
-                                        <p className="text-xs text-gray-400 mt-1">Tidak ada varian dengan stok kritis.</p>
+                                        <p className="text-sm font-semibold">Semua Aman</p>
+                                        <p className="mt-1 text-xs text-muted-foreground">Tidak ada varian dengan stok kritis.</p>
                                     </div>
                                 </div>
                             ) : (
@@ -384,46 +365,39 @@ export default function Dashboard({ stats, chartData, recentOrders, lowStockVari
                                     {lowStockVariants.map((item) => (
                                         <div
                                             key={item.id}
-                                            className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-100"
+                                            className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3"
                                         >
                                             <div className="min-w-0">
-                                                <p className="text-[13px] font-semibold text-gray-800 truncate leading-tight">
+                                                <p className="truncate text-[13px] font-semibold leading-tight">
                                                     {item.product_name}
                                                 </p>
-                                                <p className="text-[11px] text-gray-400 font-mono mt-0.5">{item.sku}</p>
-                                                <p className="text-[11px] text-gray-500 mt-0.5">
-                                                    Varian: <span className="font-semibold text-gray-700">{item.variant_name}</span>
+                                                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{item.sku}</p>
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                    Varian: <span className="font-semibold text-foreground">{item.variant_name}</span>
                                                 </p>
                                             </div>
                                             <div className="flex-shrink-0">
-                                                <span
-                                                    className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${
-                                                        item.stock === 0
-                                                            ? 'bg-red-50 text-red-600 border border-red-200'
-                                                            : 'bg-amber-50 text-amber-600 border border-amber-200'
-                                                    }`}
-                                                >
+                                                <Badge variant={item.stock === 0 ? 'danger' : 'warning'}>
                                                     {item.stock} Pcs
-                                                </span>
+                                                </Badge>
                                             </div>
                                         </div>
                                     ))}
                                 </div>
                             )}
-                        </div>
+                        </CardContent>
 
-                        <Link
-                            href={route('admin.stocks')}
-                            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-semibold text-gray-600 transition-all"
-                        >
-                            Kelola Inventori Stok
-                            <ArrowUpRight className="w-3.5 h-3.5" />
-                        </Link>
-                    </div>
+                        <CardFooter>
+                            <Button asChild variant="outline" size="sm" className="w-full">
+                                <Link href={route('admin.stocks')}>
+                                    Kelola Inventori Stok
+                                    <ArrowUpRight />
+                                </Link>
+                            </Button>
+                        </CardFooter>
+                    </Card>
                 </div>
             </div>
         </AdminLayout>
     );
 }
-
-

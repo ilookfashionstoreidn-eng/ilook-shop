@@ -1,6 +1,10 @@
 import AdminLayout from '@/Layouts/AdminLayout';
 import StorefrontLayout from '@/Layouts/StorefrontLayout';
-import { Head, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { LogOut, Package, User } from 'lucide-react';
+import Container from '@/Components/storefront/Container';
+import PageHeader from '@/Components/storefront/PageHeader';
+import { cn } from '@/lib/utils';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm';
@@ -15,29 +19,22 @@ export default function Edit({ mustVerifyEmail, status, provinces = [] }) {
             <AdminLayout>
                 <Head title="Profil Saya - Admin Panel" />
 
-                <div className="flex flex-col gap-6 max-w-4xl">
+                <div className="flex max-w-4xl flex-col gap-6">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900 font-outfit">Profil Saya</h1>
-                        <p className="text-gray-500 text-sm mt-0.5">Kelola informasi pribadi, email, dan kata sandi akun administrator Anda.</p>
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">Profil Saya</h1>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Kelola informasi pribadi, email, dan kata sandi akun administrator Anda.</p>
                     </div>
 
                     <div className="space-y-6">
-                        <div className="admin-card p-6">
-                            <UpdateProfileInformationForm
-                                mustVerifyEmail={mustVerifyEmail}
-                                status={status}
-                                className="max-w-xl"
-                                isAdmin={true}
-                            />
-                        </div>
+                        <UpdateProfileInformationForm
+                            mustVerifyEmail={mustVerifyEmail}
+                            status={status}
+                            isAdmin={true}
+                        />
 
-                        <div className="admin-card p-6">
-                            <UpdatePasswordForm className="max-w-xl" isAdmin={true} />
-                        </div>
+                        <UpdatePasswordForm isAdmin={true} />
 
-                        <div className="admin-card p-6">
-                            <DeleteUserForm className="max-w-xl" isAdmin={true} />
-                        </div>
+                        <DeleteUserForm isAdmin={true} />
                     </div>
                 </div>
             </AdminLayout>
@@ -48,36 +45,79 @@ export default function Edit({ mustVerifyEmail, status, provinces = [] }) {
         <StorefrontLayout>
             <Head title="Profil Saya - iLook Fashion" />
 
-            <div className="px-4 sm:px-10 py-10 max-w-[800px] mx-auto space-y-8">
-                {/* Header */}
-                <div className="border-b border-[#E0E0E0] pb-4">
-                    <h1 className="text-xl font-extrabold tracking-widest text-[#212121] uppercase">Profil Saya</h1>
-                    <p className="text-[#747878] text-xs mt-0.5">Perbarui informasi profil dan kata sandi akun Anda.</p>
-                </div>
+            <PageHeader
+                breadcrumbs={[{ label: 'Beranda', href: route('storefront.home') }, { label: 'Profil Saya' }]}
+                eyebrow="Akun"
+                title="Profil Saya"
+                description="Perbarui informasi profil dan kata sandi akun Anda."
+            />
 
-                <div className="space-y-8">
-                    <div className="bg-white border border-[#E0E0E0] p-6 sm:p-8">
+            <Container className="py-10 md:py-14">
+                <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12">
+                    <AccountNav user={auth?.user} />
+
+                    <div className="min-w-0 space-y-6">
                         <UpdateProfileInformationForm
                             mustVerifyEmail={mustVerifyEmail}
                             status={status}
-                            className="max-w-xl"
                             isAdmin={false}
                         />
-                    </div>
 
-                    <div className="bg-white border border-[#E0E0E0] p-6 sm:p-8">
-                        <UpdateShippingForm provinces={provinces} className="max-w-xl" />
-                    </div>
+                        <UpdateShippingForm provinces={provinces} />
 
-                    <div className="bg-white border border-[#E0E0E0] p-6 sm:p-8">
-                        <UpdatePasswordForm className="max-w-xl" isAdmin={false} />
-                    </div>
+                        <UpdatePasswordForm isAdmin={false} />
 
-                    <div className="bg-white border border-[#E0E0E0] p-6 sm:p-8">
-                        <DeleteUserForm className="max-w-xl" isAdmin={false} />
+                        <DeleteUserForm isAdmin={false} />
                     </div>
                 </div>
-            </div>
+            </Container>
         </StorefrontLayout>
+    );
+}
+
+const navItemCls =
+    'flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors hover:bg-secondary hover:text-foreground';
+
+function AccountNav({ user }) {
+    return (
+        <aside className="lg:sticky lg:top-[calc(var(--sf-header-h)+24px)] lg:self-start">
+            <nav aria-label="Akun" className="rounded-md border bg-card p-2">
+                {user?.name && (
+                    <div className="border-b px-3 pb-3 pt-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Akun saya</p>
+                        <p className="mt-1 truncate font-display text-xl font-medium text-foreground">{user.name}</p>
+                    </div>
+                )}
+                <ul className="flex gap-1 overflow-x-auto pt-2 lg:flex-col lg:overflow-visible">
+                    <li className="shrink-0 lg:shrink">
+                        <Link
+                            href={route('profile.edit')}
+                            aria-current="page"
+                            className={cn(navItemCls, 'bg-secondary font-medium text-foreground')}
+                        >
+                            <User className="h-4 w-4" />
+                            Profil
+                        </Link>
+                    </li>
+                    <li className="shrink-0 lg:shrink">
+                        <Link href={route('storefront.my-orders')} className={cn(navItemCls, 'text-muted-foreground')}>
+                            <Package className="h-4 w-4" />
+                            Pesanan Saya
+                        </Link>
+                    </li>
+                    <li className="shrink-0 lg:shrink">
+                        <Link
+                            href={route('logout')}
+                            method="post"
+                            as="button"
+                            className={cn(navItemCls, 'text-muted-foreground')}
+                        >
+                            <LogOut className="h-4 w-4" />
+                            Keluar
+                        </Link>
+                    </li>
+                </ul>
+            </nav>
+        </aside>
     );
 }
