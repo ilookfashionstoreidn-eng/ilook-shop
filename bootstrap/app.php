@@ -6,7 +6,6 @@ use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -18,7 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // No AddLinkHeadersForPreloadedAssets: @vite already emits <link rel=modulepreload>
+            // in the HTML, and the duplicate Link header pushed the home page's response
+            // headers past nginx's 4k fastcgi buffer (502 Bad Gateway).
             EnsurePhoneIsSet::class,
         ]);
 
