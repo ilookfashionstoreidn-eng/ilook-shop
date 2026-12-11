@@ -74,7 +74,7 @@ export default function AdminLayout({ children }) {
     const userInitial = auth?.user?.name ? auth.user.name[0] : 'A';
 
     return (
-        <div className="min-h-screen flex overflow-x-hidden bg-muted/40 font-sans text-foreground" style={{ fontFamily: "'Inter', sans-serif" }}>
+        <div className="admin-nowrap min-h-screen flex overflow-x-hidden bg-muted/40 font-sans text-foreground" style={{ fontFamily: "'Inter', sans-serif" }}>
 
             {/* ── Overlay mobile ── */}
             {isSidebarOpen && (
@@ -271,7 +271,7 @@ export default function AdminLayout({ children }) {
                 </header>
 
                 {/* CONTENT */}
-                <main className="flex-1 overflow-y-auto bg-muted/40 p-4 md:p-6">
+                <main className="relative flex-1 overflow-y-auto bg-muted/40 p-4 md:p-6">
                     {/* Flash success */}
                     {flash?.success && (
                         <Alert variant="success" className="mb-5">

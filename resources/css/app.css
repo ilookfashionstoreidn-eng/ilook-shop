@@ -163,3 +163,10 @@ input[type=number] { -moz-appearance: textfield; }
   50%      { opacity: 0.5; }
 }
 .animate-pulse-soft { animation: pulse-soft 3s ease-in-out infinite; }
+
+/* Admin panel: keep table cells, labels and controls on one line.
+   Wide tables scroll horizontally (Table wraps them in overflow-auto).
+   :where() keeps specificity low so an explicit whitespace-normal still wins. */
+:where(.admin-nowrap) :is(th, td, label, button) {
+    white-space: nowrap;
+}

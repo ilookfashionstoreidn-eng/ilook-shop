@@ -80,7 +80,7 @@ export default function Settings({ settings, cities }) {
         <AdminLayout>
             <Head title="Pengaturan Toko iLook" />
 
-            <div className="flex flex-col gap-6 max-w-4xl">
+            <div className="flex flex-col gap-6">
                 {/* Header */}
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight text-foreground">Pengaturan Toko</h1>

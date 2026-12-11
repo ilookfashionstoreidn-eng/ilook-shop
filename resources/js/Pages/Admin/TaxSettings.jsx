@@ -134,7 +134,7 @@ export default function TaxSettings({ settings }) {
         <AdminLayout>
             <Head title="Pengaturan Pajak & Biaya Admin - iLook" />
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 max-w-6xl">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                 {/* Left Form Column */}
                 <div className="lg:col-span-8 space-y-6">
                     <div>
